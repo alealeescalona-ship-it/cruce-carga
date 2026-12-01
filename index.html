@@ -457,7 +457,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <button class="btn spacer" onclick="resetPlan()">Limpiar programa de esta planta</button>
     </div></div>
     <div class="tblbox"><div id="tblPlan2"></div></div>
-    <div class="secttl">📦 UT despachadas hoy por formato — Pila / Rollo (078)</div>
+    <div class="secttl">📦 UT despachadas hoy por formato — Pila / Rollo (078) — <span id="plName3"></span></div>
     <p class="note">Con la <b>078</b> del día y la misma lógica del 0782: UT que llevamos despachadas a 1890, 1893, 1826, 1803, 1807, 1808, 1829 y 1861, más clientes Edipac / MM Packaging con guía de salida; por consolidador → nave, con el corte documental de la hoja Datos y el formato (Tipo Unidad S = Pila, R = Rollo). UT = ton ÷ t/UT despacho.</p>
     <div class="ctrl"><div class="filters"><span class="prog" id="fmt078Res" style="font-size:12px"></span></div></div>
     <div class="tblbox"><div id="tblFmt078"></div></div>
@@ -469,6 +469,12 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB DESPACHO (historial 0782) ============ -->
   <section id="sec_despacho" style="display:none">
+    <div class="ctrl"><div class="subtabs">
+      <span style="font-weight:700;padding:0 6px">Planta:</span>
+      <button class="subtab active" id="dpl_Maule" onclick="setDespPlanta('Maule')">Maule</button>
+      <button class="subtab" id="dpl_Valdivia" onclick="setDespPlanta('Valdivia')">Valdivia</button>
+      <button class="subtab" id="dpl_Ambas" onclick="setDespPlanta('Ambas')">Ambas</button>
+    </div></div>
     <div class="secttl">📦 UT despachadas por formato — Pila / Rollo (0782)</div>
     <p class="note">Del historial 0782: cuántas UT han salido hacia cada destino, separadas por formato (columna <b>Tipo Unidad</b>: S = Pila, R = Rollo), con la nave y el corte documental del pedido. UT = ton ÷ t/UT despacho. Pasa el mouse sobre una nave para ver sus pedidos.</p>
     <div class="ctrl"><div class="filters">
@@ -1302,10 +1308,12 @@ function ingest078(aoa, fname, nuevo){
       if (SAP.fmax === null || a[fec] > SAP.fmax) SAP.fmax = a[fec];
     }
   }
-  // detalle por destino / pedido / formato (misma logica que la 0782) para el cuadro de UT por formato
-  if (!SAP.desp) SAP.desp = {};
+  // detalle por planta / destino / pedido / formato (misma logica que la 0782) para el cuadro de UT por formato
+  if (!SAP.despPl) SAP.despPl = {};
+  delete SAP.desp;
   parseDespachos(aoa).forEach(r => {
-    const c = SAP.desp[r.cons] || (SAP.desp[r.cons] = {});
+    const pp = SAP.despPl[r.pl] || (SAP.despPl[r.pl] = {});
+    const c = pp[r.cons] || (pp[r.cons] = {});
     const v = c[r.ped] || (c[r.ped] = [0, 0, 0]);
     const i = r.fm === 'P' ? 0 : (r.fm === 'R' ? 1 : 2);
     v[i] = r3(v[i] + r.t);
@@ -1367,7 +1375,7 @@ function ingest073(aoa, fname){
   heads.forEach((h, i) => { if (!(h in ix)) ix[h] = i; });
   const col = n => ix[n] !== undefined ? ix[n] : -1;
   const C = {
-    pais: col('pais'), cli: col('nombre cliente'), ped: col('pedido'), libre: col('libre utiliz.'),
+    pais: col('pais'), cli: col('nombre cliente'), ped: col('pedido'), pos: col('pos.'), libre: col('libre utiliz.'),
     ent: col('entrega'), fent: col('fecha de entrega'), transp: col('transporte'),
     nave: col('nave'), bk: col('booking'), centro: col('centro'), dcentro: col('denom. centro'),
     alm: col('almacen'), blq: col('motivo bloqueo transporte'), dest: col('nombre destinatario'),
@@ -1401,7 +1409,7 @@ function ingest073(aoa, fname){
       ent: txt(C.ent), fent: a[C.fent] != null && a[C.fent] !== '' ? dstr(a[C.fent]) : '',
       fstk: a[C.fstk] != null && a[C.fstk] !== '' ? dstr(a[C.fstk]) : '',
       transp: txt(C.transp), nave: txt(C.nave), bk: txt(C.bk), blq: txt(C.blq).toUpperCase(),
-      fm: fmt073(a)
+      fm: fmt073(a), pos: C.pos >= 0 ? txt(C.pos).replace(/^0+/, '') : ''
     });
   }
   STK = {file: fname, rows, centros};
@@ -1692,7 +1700,6 @@ function stkMax050(fISO){
   else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
   return dateToISO(d);
 }
-// Indice de las prioridades del detalle: corte documental por n° de transporte y por nave
 // Indice de cortes documentales de la hoja Datos por n° de transporte y por nave.
 // DET.cortes cubre TODAS las filas maritimas con embarque real (cualquier status y con o sin stock en planta);
 // con un detalle guardado por una version anterior se usa gPend como respaldo.
@@ -1731,16 +1738,57 @@ function p050Info(r, idx){
   const sem = fcd ? 'C' + semanaMartes(fcd).key : 'D' + (r.fdest ? semanaMartes(r.fdest).key : '');
   return {fcd, src, k: r.cons + '||' + r.nave + '||' + sem};
 }
+// Formato (Pila / Rollo) por pedido/posicion: 1) 050 (columna Unidad); 2) si no esta, 073 (Tipo Unidad).
+// Si no hay calce por posicion se usa el pedido, siempre que todas sus posiciones tengan un mismo formato.
+function formatoIdx(){
+  const k050 = {}, k073 = {}, p050 = {}, p073 = {};
+  const anota = (porPed, ped, fm) => { const s = porPed[ped] || (porPed[ped] = new Set()); s.add(fm); };
+  ((E050 && E050.rows) || []).forEach(r => {
+    const u = norm(r.unidad);
+    const fm = u.includes('pila') ? 'P' : (u.includes('rollo') ? 'R' : '');
+    if (!fm) return;
+    const sp = String(r.ped || ''), sl = sp.indexOf('/');
+    const ped = (sl >= 0 ? sp.slice(0, sl) : sp).trim().toUpperCase();
+    if (sl >= 0){ const k = rgoKeyDatos(ped, sp.slice(sl + 1)); if (!k050[k]) k050[k] = fm; }
+    anota(p050, ped, fm);
+  });
+  ((STK && STK.rows) || []).forEach(r => {
+    if (!r.fm) return;
+    const ped = String(r.ped || '').trim().toUpperCase();
+    if (r.pos){ const k = rgoKeyDatos(ped, r.pos); if (!k073[k]) k073[k] = r.fm; }
+    anota(p073, ped, r.fm);
+  });
+  return (ped, pos) => {
+    const P = String(ped || '').trim().toUpperCase();
+    const k = rgoKeyDatos(P, pos);
+    if (k050[k]) return {fm: k050[k], src: '050'};
+    if (k073[k]) return {fm: k073[k], src: '073'};
+    if (p050[P] && p050[P].size === 1) return {fm: [...p050[P]][0], src: '050'};
+    if (p073[P] && p073[P].size === 1) return {fm: [...p073[P]][0], src: '073'};
+    return {fm: '', src: ''};
+  };
+}
+// Suma toneladas por formato en un grupo de prioridad: o.tp (pila) / o.tr (rollo) / o.to (sin formato)
+function sumaFormato(o, t, f){
+  if (f.fm === 'P') o.tp = r3(o.tp + t); else if (f.fm === 'R') o.tr = r3(o.tr + t); else o.to = r3(o.to + t);
+  if (f.src) o.fsrc[f.src] = true;
+}
 function prio050Data(){
   const idx = DET ? detPrioIdx() : null;
+  const fmtOf = formatoIdx();
   const map = {};
   ((E050 && E050.rows) || []).forEach(r => {
     if (r.ma <= 0 && r.va <= 0) return;
     const inf = p050Info(r, idx);
-    const o = map[inf.k] || (map[inf.k] = {k: inf.k, cons: r.cons, fdest: r.fdest, nave: r.nave, sem: inf.k, ma: 0, va: 0, peds: [], trs: [], fcdDet: null, stkSrc: '050'});
+    const o = map[inf.k] || (map[inf.k] = {k: inf.k, cons: r.cons, fdest: r.fdest, nave: r.nave, sem: inf.k, ma: 0, va: 0, peds: [], trs: [], fcdDet: null, stkSrc: '050', tp: 0, tr: 0, to: 0, fsrc: {}});
     if (r.fdest && (!o.fdest || r.fdest < o.fdest)) o.fdest = r.fdest;
     if (inf.fcd && (!o.fcdDet || inf.fcd < o.fcdDet)) o.fcdDet = inf.fcd;
     if (inf.src === 'tr' || (inf.src === 'nave' && o.stkSrc === '050')) o.stkSrc = inf.src;
+    // formato: la columna Unidad del propio 050; si viene vacia, el 073
+    const u = norm(r.unidad);
+    const sp = String(r.ped || ''), sl = sp.indexOf('/');
+    const f = u.includes('pila') ? {fm: 'P', src: '050'} : (u.includes('rollo') ? {fm: 'R', src: '050'} : fmtOf(sl >= 0 ? sp.slice(0, sl) : sp, sl >= 0 ? sp.slice(sl + 1) : ''));
+    sumaFormato(o, r3(r.ma + r.va), f);
     o.ma = r3(o.ma + r.ma); o.va = r3(o.va + r.va);
     const p0 = r.ped.split('/')[0];
     if (p0 && !o.peds.includes(p0)) o.peds.push(p0);
@@ -2150,28 +2198,28 @@ function parseDespachos(aoa){
     if (!cons) continue;
     const f = dstr(a[C.fe]);
     if (!f) continue;
-    rows.push({f, cons, ped: String(a[C.ped] || '').trim().toUpperCase(), t: r3(cant), fm: fmtDe(a)});
+    rows.push({f, pl: ce === '1801' ? 'Maule' : 'Valdivia', cons, ped: String(a[C.ped] || '').trim().toUpperCase(), t: r3(cant), fm: fmtDe(a)});
   }
   return rows;
 }
 function ingest0782(aoa, fname){
   const rows = parseDespachos(aoa);
   // HISTORIAL por dias: los dias que trae el archivo REEMPLAZAN su dia en el historial; el resto se conserva
-  // fmt[cons][ped] = [ton pila, ton rollo]
-  const porDia = {}, porDiaF = {};
+  // items[cons][ped] = ton (ambas plantas); pp[planta][cons][ped] = [ton pila, ton rollo, ton sin formato]
+  const porDia = {}, porDiaP = {};
   rows.forEach(r => {
     const dd = porDia[r.f] || (porDia[r.f] = {});
     const m = dd[r.cons] || (dd[r.cons] = {});
     m[r.ped] = r3((m[r.ped] || 0) + r.t);
-    if (r.fm){
-      const df = porDiaF[r.f] || (porDiaF[r.f] = {});
-      const mf = df[r.cons] || (df[r.cons] = {});
-      const v = mf[r.ped] || (mf[r.ped] = [0, 0]);
-      if (r.fm === 'P') v[0] = r3(v[0] + r.t); else v[1] = r3(v[1] + r.t);
-    }
+    const dp = porDiaP[r.f] || (porDiaP[r.f] = {});
+    const pc = (dp[r.pl] || (dp[r.pl] = {}));
+    const mc = pc[r.cons] || (pc[r.cons] = {});
+    const v = mc[r.ped] || (mc[r.ped] = [0, 0, 0]);
+    const i = r.fm === 'P' ? 0 : (r.fm === 'R' ? 1 : 2);
+    v[i] = r3(v[i] + r.t);
   });
   Object.keys(porDia).forEach(f => {
-    HIST0782.dias[f] = {items: porDia[f], fmt: porDiaF[f] || {}, res: (HIST0782.dias[f] && HIST0782.dias[f].res) || {}};
+    HIST0782.dias[f] = {items: porDia[f], pp: porDiaP[f] || {}, res: (HIST0782.dias[f] && HIST0782.dias[f].res) || {}};
   });
   HIST0782.file = fname;
   lsSet('cruceHist0782', HIST0782);
@@ -2200,28 +2248,75 @@ function hist0782Resolve(){
   });
   if (chg) lsSet('cruceHist0782', HIST0782);
 }
-function data0782(){
+// ---- Separacion por planta (selector de la pestaña Despacho) ----
+const PLANTAS = ['Maule', 'Valdivia'];
+let DESP_PL = 'Maule';
+function setDespPlanta(pl){
+  DESP_PL = pl;
+  ['Maule', 'Valdivia', 'Ambas'].forEach(x => { const b = $('dpl_' + x); if (b) b.classList.toggle('active', x === pl); });
+  renderFmt0782();
+  render0782();
+}
+// Despachos de un dia para una planta ('Ambas' = las dos): {cons: {ped: [pila, rollo, sin formato]}};
+// null si el dia se cargo con una version anterior que no guardaba la planta
+function dia0782(d, pl){
+  if (d.pp){
+    const out = {};
+    (pl === 'Ambas' ? PLANTAS : [pl]).forEach(p => {
+      const src = d.pp[p] || {};
+      Object.keys(src).forEach(cons => {
+        const c = out[cons] || (out[cons] = {});
+        Object.keys(src[cons]).forEach(ped => {
+          const v = src[cons][ped], w = c[ped] || (c[ped] = [0, 0, 0]);
+          w[0] = r3(w[0] + v[0]); w[1] = r3(w[1] + v[1]); w[2] = r3(w[2] + v[2]);
+        });
+      });
+    });
+    return out;
+  }
+  if (pl !== 'Ambas') return null;
+  const out = {};
+  Object.keys(d.items || {}).forEach(cons => {
+    const c = out[cons] = {};
+    Object.keys(d.items[cons]).forEach(ped => {
+      const t = d.items[cons][ped];
+      const fm = d.fmt && d.fmt[cons] && d.fmt[cons][ped];
+      const p = fm ? fm[0] : 0, r = fm ? fm[1] : 0;
+      c[ped] = [p, r, Math.max(0, r3(t - p - r))];
+    });
+  });
+  return out;
+}
+// Agrupa los despachos de un dia por destino -> nave/corte (cruce congelado en d.res)
+function agrupa0782(acc, items, res){
+  Object.keys(items).forEach(cons => {
+    const c = acc[cons] || (acc[cons] = {});
+    Object.keys(items[cons]).forEach(ped => {
+      const v = items[cons][ped];
+      const rr = (res || {})[ped];
+      let nave, fcd;
+      if (rr === undefined){ nave = 'Sin cruce aún (sube el detalle)'; fcd = ''; }
+      else if (rr === 0){ nave = 'Sin embarque pendiente'; fcd = ''; }
+      else { nave = rr[0] || '—'; fcd = rr[1] || ''; }
+      const nk = nave + '||' + fcd;
+      const n = c[nk] || (c[nk] = {nave, fcd, t: 0, p: 0, r: 0, o: 0, peds: []});
+      n.p = r3(n.p + v[0]); n.r = r3(n.r + v[1]); n.o = r3(n.o + v[2]); n.t = r3(n.p + n.r + n.o);
+      if (!n.peds.includes(ped)) n.peds.push(ped);
+    });
+  });
+  return acc;
+}
+function dias0782SinPlanta(){ return Object.values(HIST0782.dias).filter(d => !d.pp).length; }
+function data0782(pl){
   const fechas = Object.keys(HIST0782.dias);
   if (!fechas.length) return null;
   const dias = {};
   fechas.forEach(f => {
     const d = HIST0782.dias[f];
-    const out = dias[f] = {};
-    Object.keys(d.items || {}).forEach(cons => {
-      const c = out[cons] = {};
-      Object.keys(d.items[cons]).forEach(ped => {
-        const t = d.items[cons][ped];
-        const r = (d.res || {})[ped];
-        let nave, fcd;
-        if (r === undefined){ nave = 'Sin cruce aún (sube el detalle)'; fcd = ''; }
-        else if (r === 0){ nave = 'Sin embarque pendiente'; fcd = ''; }
-        else { nave = r[0] || '—'; fcd = r[1] || ''; }
-        const nk = nave + '||' + fcd;
-        const n = c[nk] || (c[nk] = {nave, fcd, t: 0, peds: []});
-        n.t = r3(n.t + t);
-        if (!n.peds.includes(ped)) n.peds.push(ped);
-      });
-    });
+    const items = dia0782(d, pl || 'Ambas');
+    if (!items) return;
+    const out = agrupa0782({}, items, d.res);
+    if (Object.keys(out).length) dias[f] = out;
   });
   return dias;
 }
@@ -2244,7 +2339,7 @@ function borrar0782(){
 function render0782(){
   const el = $('tbl0782'), nEl = $('nota0782');
   if (!el) return;
-  const dias = data0782();
+  const dias = data0782(DESP_PL);
   if (!dias){
     nEl.innerHTML = 'Archivo <b>0782</b> (mismo formato que la 078; <b>la hoja o el archivo debe llamarse "0782"</b>): despachos a 1890, 1893, 1826, 1803, 1807 Bod. Nacional, 1808, 1829 y 1861 Internacional, más clientes Edipac / MM Packaging con guía de salida. <b>Cada día subido queda guardado en un historial</b> (resubir un día lo reemplaza) y se agrupa por mes cuando crece.';
     el.innerHTML = '<div class="empty">Sube el archivo <b>0782</b> para empezar el historial de despachos.<br><br><button class="btn" onclick="openUpload()">⬆ Subir archivos</button></div>';
@@ -2253,9 +2348,15 @@ function render0782(){
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const fechas = Object.keys(dias).sort().reverse();
   const sinCruce = Object.values(HIST0782.dias).some(d => Object.values(d.items || {}).some(m => Object.keys(m).some(p => (d.res || {})[p] === undefined)));
-  nEl.innerHTML = `Historial: <b>${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}</b> guardados en este navegador (última carga: ${esc(HIST0782.file || '—')}) · al resubir un día se reemplaza ese día · UT = ton ÷ ${CFG.tDesp} · el cruce nave/corte queda congelado al momento de la carga` +
+  const sinPl = DESP_PL !== 'Ambas' ? dias0782SinPlanta() : 0;
+  nEl.innerHTML = `Planta <b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · historial: <b>${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}</b> con despachos (última carga: ${esc(HIST0782.file || '—')}) · al resubir un día se reemplaza ese día · UT = ton ÷ ${CFG.tDesp} · el cruce nave/corte queda congelado al momento de la carga` +
     (sinCruce ? ' · <b>hay despachos sin cruzar: sube el detalle del día</b>' : '') +
+    (sinPl ? ` · <b>${sinPl} ${sinPl === 1 ? 'día cargado' : 'días cargados'} antes de separar por planta: resube el 0782 de ${sinPl === 1 ? 'ese día' : 'esos días'}</b> (en "Ambas" sí aparecen)` : '') +
     ` <button class="btn mini" onclick="borrar0782()" title="Elimina todo el historial 0782 de este navegador">🗑 Borrar historial</button>`;
+  if (!fechas.length){
+    el.innerHTML = `<div class="empty">Sin despachos de ${esc(DESP_PL)} en el historial.</div>`;
+    return;
+  }
   const pillCorte = fcd => {
     if (!fcd) return '—';
     const dd = Math.round((isoToDate(fcd) - hoy0) / 86400000);
@@ -2313,42 +2414,28 @@ function render0782(){
   el.innerHTML = h;
 }
 function aoa0782(){
-  const aoa = [['Dia despacho','Consolidador','Nave','Corte doc','Pedidos','UT desp','Ton']];
-  const dias = data0782();
-  if (!dias) return aoa;
-  Object.keys(dias).sort().reverse().forEach(f => {
-    Object.keys(dias[f]).sort().forEach(cn => {
-      Object.values(dias[f][cn]).forEach(n => aoa.push([f, cn, n.nave, n.fcd, n.peds.join(', '), r3(n.t / CFG.tDesp), r3(n.t)]));
+  const aoa = [['Planta','Dia despacho','Consolidador','Nave','Corte doc','Pedidos','UT desp','Ton']];
+  Object.keys(HIST0782.dias).sort().reverse().forEach(f => {
+    const d = HIST0782.dias[f];
+    (d.pp ? PLANTAS : ['Sin planta']).forEach(pl => {
+      const g = agrupa0782({}, dia0782(d, d.pp ? pl : 'Ambas'), d.res);
+      Object.keys(g).sort().forEach(cn => {
+        Object.values(g[cn]).forEach(n => aoa.push([pl, f, cn, n.nave, n.fcd, n.peds.join(', '), r3(n.t / CFG.tDesp), r3(n.t)]));
+      });
     });
   });
   return aoa;
 }
 // ---- UT despachadas por formato (Pila / Rollo) desde el historial 0782 ----
-// per: '' = todo el historial, 'M:aaaa-mm' = un mes, 'D:aaaa-mm-dd' = un dia
-function fmt0782Data(per){
+// per: '' = todo el historial, 'M:aaaa-mm' = un mes, 'D:aaaa-mm-dd' = un dia; pl: 'Maule' / 'Valdivia' / 'Ambas'
+function fmt0782Data(per, pl){
   const out = {};
   Object.keys(HIST0782.dias).forEach(f => {
     if (per && per.startsWith('M:') && f.slice(0, 7) !== per.slice(2)) return;
     if (per && per.startsWith('D:') && f !== per.slice(2)) return;
     const d = HIST0782.dias[f];
-    Object.keys(d.items || {}).forEach(cons => {
-      const c = out[cons] || (out[cons] = {});
-      Object.keys(d.items[cons]).forEach(ped => {
-        const t = d.items[cons][ped];
-        const fm = d.fmt && d.fmt[cons] && d.fmt[cons][ped];
-        const tp = fm ? fm[0] : 0, trr = fm ? fm[1] : 0;
-        const to = Math.max(0, r3(t - tp - trr));
-        const rr = (d.res || {})[ped];
-        let nave, fcd;
-        if (rr === undefined){ nave = 'Sin cruce aún (sube el detalle)'; fcd = ''; }
-        else if (rr === 0){ nave = 'Sin embarque pendiente'; fcd = ''; }
-        else { nave = rr[0] || '—'; fcd = rr[1] || ''; }
-        const nk = nave + '||' + fcd;
-        const n = c[nk] || (c[nk] = {nave, fcd, p: 0, r: 0, o: 0, peds: []});
-        n.p = r3(n.p + tp); n.r = r3(n.r + trr); n.o = r3(n.o + to);
-        if (!n.peds.includes(ped)) n.peds.push(ped);
-      });
-    });
+    const items = dia0782(d, pl || 'Ambas');
+    if (items) agrupa0782(out, items, d.res);
   });
   return out;
 }
@@ -2391,12 +2478,15 @@ function fmtTablaHTML(data, cerr, toggleFn){
   h += `<tr class="tot"><td colspan="2">Total</td>${celdas(T)}</tr></tbody></table>`;
   return h;
 }
-function fmtAoa(data){
-  const aoa = [['Destino','Nave','Corte doc','UT Pila','UT Rollo','UT sin formato','UT total','Ton Pila','Ton Rollo','Ton total']];
-  Object.keys(data).sort().forEach(cons => {
-    Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999')).forEach(n => {
-      const tt = r3(n.p + n.r + n.o);
-      aoa.push([cons, n.nave, n.fcd, r3(n.p / CFG.tDesp), r3(n.r / CFG.tDesp), r3(n.o / CFG.tDesp), r3(tt / CFG.tDesp), r3(n.p), r3(n.r), tt]);
+// porPlanta: [[planta, data], ...] -> una sola hoja con columna Planta
+function fmtAoa(porPlanta){
+  const aoa = [['Planta','Destino','Nave','Corte doc','UT Pila','UT Rollo','UT sin formato','UT total','Ton Pila','Ton Rollo','Ton total']];
+  porPlanta.forEach(([pl, data]) => {
+    Object.keys(data).sort().forEach(cons => {
+      Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999')).forEach(n => {
+        const tt = r3(n.p + n.r + n.o);
+        aoa.push([pl, cons, n.nave, n.fcd, r3(n.p / CFG.tDesp), r3(n.r / CFG.tDesp), r3(n.o / CFG.tDesp), r3(tt / CFG.tDesp), r3(n.p), r3(n.r), tt]);
+      });
     });
   });
   return aoa;
@@ -2419,17 +2509,30 @@ function renderFmt0782(){
     meses.map(m => `<option value="M:${m}">Mes ${MES_NOM[+m.slice(5, 7)] || m} ${m.slice(0, 4)}</option>`).join('') +
     fechas.map(f => `<option value="D:${f}">Día ${fdate(f)}</option>`).join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
-  const data = fmt0782Data(sel.value);
+  const data = fmt0782Data(sel.value, DESP_PL);
   const T = fmtTotales(data);
-  res.innerHTML = fmtResumenTxt(T);
-  let h = fmtTablaHTML(data, FMT0782_CERR, 'tFmtConsToggle');
+  const sinPl = DESP_PL !== 'Ambas' ? dias0782SinPlanta() : 0;
+  res.innerHTML = `<b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · ` + fmtResumenTxt(T);
+  let h = Object.keys(data).length ? fmtTablaHTML(data, FMT0782_CERR, 'tFmtConsToggle') : `<div class="empty">Sin despachos de ${esc(DESP_PL)} en este período.</div>`;
+  if (sinPl) h = `<p class="note" style="padding:10px 12px 0">${sinPl} ${sinPl === 1 ? 'día del historial se cargó' : 'días del historial se cargaron'} antes de separar por planta y no ${sinPl === 1 ? 'aparece' : 'aparecen'} aquí: <b>vuelve a subir el 0782</b> de ${sinPl === 1 ? 'ese día' : 'esos días'} (en "Ambas" sí se ven).</p>` + h;
   if (T.o > 0.0005) h = '<p class="note" style="padding:10px 12px 0">Hay días cargados antes de esta versión sin el formato: <b>vuelve a subir el 0782</b> de esos días para separarlos en Pila / Rollo.</p>' + h;
   el.innerHTML = h;
 }
-function aoaFmt0782(){ return fmtAoa(fmt0782Data('')); }
-// ---- Mismo cuadro con la 078 del dia (Planificacion): cruce en vivo con los pendientes de la hoja Datos
-function fmt078Data(){
-  if (!SAP || !SAP.desp) return null;
+function aoaFmt0782(){
+  const lista = PLANTAS.map(pl => [pl, fmt0782Data('', pl)]);
+  if (dias0782SinPlanta()){
+    // dias antiguos sin planta: se exportan aparte como "Sin planta"
+    const viejo = {};
+    Object.keys(HIST0782.dias).forEach(f => { const d = HIST0782.dias[f]; if (!d.pp) agrupa0782(viejo, dia0782(d, 'Ambas'), d.res); });
+    lista.push(['Sin planta', viejo]);
+  }
+  return fmtAoa(lista);
+}
+// ---- Mismo cuadro con la 078 del dia (Planificacion), por planta: cruce en vivo con los pendientes de la hoja Datos
+function fmt078Data(pl){
+  if (!SAP || (!SAP.despPl && !SAP.desp)) return null;
+  // SAP.desp = formato antiguo sin planta (078 subida con la version anterior)
+  const src = SAP.despPl ? (SAP.despPl[pl || PLANTA] || {}) : SAP.desp;
   const hayDet = !!(DET && DET.riesgo);
   const pedMap = {};
   ((DET && DET.riesgo) || []).forEach(x => {
@@ -2437,10 +2540,10 @@ function fmt078Data(){
     if (!cur || (x.fcd && (!cur.c || x.fcd < cur.c))) pedMap[x.ped] = {n: x.nave, c: x.fcd};
   });
   const out = {};
-  Object.keys(SAP.desp).forEach(cons => {
+  Object.keys(src).forEach(cons => {
     const c = out[cons] = {};
-    Object.keys(SAP.desp[cons]).forEach(ped => {
-      const v = SAP.desp[cons][ped];
+    Object.keys(src[cons]).forEach(ped => {
+      const v = src[cons][ped];
       const pd = pedMap[ped];
       const nave = pd ? (pd.n || '—') : (hayDet ? 'Sin embarque pendiente' : 'Sin cruce (sube el detalle)');
       const fcd = pd ? (pd.c || '') : '';
@@ -2457,13 +2560,19 @@ function tFmt078Toggle(k){ if (FMT078_CERR.has(k)) FMT078_CERR.delete(k); else F
 function renderFmt078(){
   const el = $('tblFmt078'), res = $('fmt078Res');
   if (!el) return;
+  if ($('plName3')) $('plName3').textContent = PLANTA;
   const vacio = msg => { res.textContent = ''; el.innerHTML = '<div class="empty">' + msg + '</div>'; };
   if (!SAP) return vacio('Sube la <b>078</b> del día para ver las UT despachadas por formato.');
-  const data = fmt078Data();
+  const data = fmt078Data(PLANTA);
   if (!data) return vacio('La 078 guardada es de una versión anterior: <b>vuelve a subir la 078</b> de hoy.');
-  if (!Object.keys(data).length) return vacio('La 078 no trae despachos a consolidadores ni a clientes Edipac / MM Packaging con guía.');
-  res.innerHTML = fmtResumenTxt(fmtTotales(data)) + (SAP.fmin !== null ? ` · 078 del ${fdate(serialToISO(SAP.fmin))}` : '');
+  if (!Object.keys(data).length) return vacio(`La 078 no trae despachos de ${esc(PLANTA)} a consolidadores ni a clientes Edipac / MM Packaging con guía.`);
+  res.innerHTML = `<b>${esc(PLANTA)}</b> · ` + fmtResumenTxt(fmtTotales(data)) + (SAP.fmin !== null ? ` · 078 del ${fdate(serialToISO(SAP.fmin))}` : '') +
+    (!SAP.despPl ? ' · <b>078 subida antes de separar por planta (muestra ambas): resúbela</b>' : '');
   el.innerHTML = fmtTablaHTML(data, FMT078_CERR, 'tFmt078Toggle');
+}
+function aoaFmt078(){
+  if (!SAP || (!SAP.despPl && !SAP.desp)) return null;
+  return SAP.despPl ? fmtAoa(PLANTAS.map(pl => [pl, fmt078Data(pl)])) : fmtAoa([['Sin planta', fmt078Data()]]);
 }
 // ================== CARGAS EN RIESGO (cruce Datos + 050 por pedido/posicion) ==================
 const RIESGO_NOM = {'1801':'Planta Maule','1802':'Planta Valdivia','1803':'Cerrillos','1807':'Bodega Nacional','1808':'La Divisa','1822':'1822','1826':'Puerto Coronel','1828':'1828','1829':'DYC THNO','1861':'Internacional','1890':'DYC SAI','1893':'PC Valp'};
@@ -3830,14 +3939,16 @@ function render(){
 // ================== TAB PRIORIDADES ==================
 function prioData(){
   const rows = gPend();
+  const fmtOf = formatoIdx();
   const map = {};
   rows.forEach(r => {
     // Misma nave con cortes en la misma semana (martes a lunes): una sola fila, fecha mas cercana
     const sem = r.fcd ? semanaMartes(r.fcd).key : '';
     const k = r.cons + '||' + r.nave + '||' + sem;
-    if (!map[k]) map[k] = {cons: r.cons, fcd: r.fcd, nave: r.nave, sem, ma: 0, va: 0};
+    if (!map[k]) map[k] = {cons: r.cons, fcd: r.fcd, nave: r.nave, sem, ma: 0, va: 0, tp: 0, tr: 0, to: 0, fsrc: {}};
     if (r.fcd && (!map[k].fcd || r.fcd < map[k].fcd)) map[k].fcd = r.fcd;
     map[k].ma += r.ma; map[k].va += r.va;
+    sumaFormato(map[k], r3(r.ma + r.va), fmtOf(r.ped, r.pos));
   });
   const list = Object.values(map);
   list.forEach(x => x.stk = stkMax(x.fcd));
@@ -3861,6 +3972,20 @@ function prioView(){
   else list.sort((a, b) => (a.cons + a.fcd).localeCompare(b.cons + b.fcd));
   return {list, ord};
 }
+// Celdas de formato de una fila de prioridad: Formato (etiquetas neutras, no colores de urgencia) / Pila t / Rollo t
+function fmtSrcTxt(x){
+  const s = Object.keys(x.fsrc || {});
+  if (!s.length) return 'Sin formato: el pedido no está en el 050 ni en el 073';
+  return s.length > 1 ? 'Formato según 050 y 073' : (s[0] === '050' ? 'Formato según el 050' : 'Formato según el 073 (no estaba en el 050)');
+}
+function fmtCeldas(x){
+  const tags = [];
+  if (x.tp > 0.0005) tags.push('<span class="pill">Pila</span>');
+  if (x.tr > 0.0005) tags.push('<span class="pill">Rollo</span>');
+  if (x.to > 0.0005) tags.push(`<span class="cli" title="Sin formato en el 050 ni en el 073">s/f ${fmt(x.to)}</span>`);
+  return `<td title="${esc(fmtSrcTxt(x))}">${tags.join(' ') || '—'}</td><td class="num">${x.tp > 0.0005 ? fmt(x.tp) : '—'}</td><td class="num">${x.tr > 0.0005 ? fmt(x.tr) : '—'}</td>`;
+}
+function fmtTxt(x){ return [x.tp > 0.0005 ? 'Pila' : '', x.tr > 0.0005 ? 'Rollo' : ''].filter(Boolean).join(' + ') || (x.to > 0.0005 ? 'Sin formato' : ''); }
 function renderPrio(){
   if (!DET){ $('tblPrio').innerHTML = '<div class="empty">Sube el detalle de cartulinas para ver las prioridades de naves.</div>'; return; }
   const all = prioData();
@@ -3868,18 +3993,18 @@ function renderPrio(){
   fillSelect('fPNave', 'Nave: todas', [...new Set(all.map(x => x.nave))].sort());
   const {list, ord} = prioView();
   if (!list.length){ $('tblPrio').innerHTML = '<div class="empty">Sin naves con los filtros actuales.</div>'; return; }
-  let h = '<table><thead><tr><th>Consolidador</th><th>Corte doc.</th><th>Stk Máximo</th><th>Nave</th><th class="num">Maule t</th><th class="num">Valdivia t</th></tr></thead><tbody>';
-  let cur = null, sm = 0, sv = 0, tm = 0, tv = 0;
+  let h = '<table><thead><tr><th>Consolidador</th><th>Corte doc.</th><th>Stk Máximo</th><th>Nave</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
+  let cur = null, sm = 0, sv = 0, sp = 0, sr = 0, tm = 0, tv = 0, tp = 0, trr = 0;
   const conSub = ord === 'cons';
-  const subtotal = () => { if (conSub && cur !== null) h += `<tr class="tot"><td colspan="4">Total ${esc(cur)}</td><td class="num">${fmt(sm)}</td><td class="num">${fmt(sv)}</td></tr>`; };
+  const subtotal = () => { if (conSub && cur !== null) h += `<tr class="tot"><td colspan="4">Total ${esc(cur)}</td><td class="num">${fmt(sm)}</td><td class="num">${fmt(sv)}</td><td></td><td class="num">${fmt(sp)}</td><td class="num">${fmt(sr)}</td></tr>`; };
   list.forEach(x => {
-    if (conSub && x.cons !== cur){ subtotal(); cur = x.cons; sm = 0; sv = 0; }
+    if (conSub && x.cons !== cur){ subtotal(); cur = x.cons; sm = 0; sv = 0; sp = 0; sr = 0; }
     const up = urgPill(urgency(x.stk));
-    h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prioModal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.sem || '')}"><td>${esc(x.cons)}</td><td class="mono">${fdate(x.fcd)}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td><b>${esc(x.nave)}</b></td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td></tr>`;
-    sm += x.ma; sv += x.va; tm += x.ma; tv += x.va;
+    h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prioModal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.sem || '')}"><td>${esc(x.cons)}</td><td class="mono">${fdate(x.fcd)}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td><b>${esc(x.nave)}</b></td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
+    sm += x.ma; sv += x.va; sp += x.tp; sr += x.tr; tm += x.ma; tv += x.va; tp += x.tp; trr += x.tr;
   });
   subtotal();
-  h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td></tr>`;
+  h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr>`;
   h += '</tbody></table>';
   $('tblPrio').innerHTML = h;
 }
@@ -3897,19 +4022,19 @@ function renderPrio050(){
     let h = `<div class="note" style="padding:10px 10px 0">Archivo <b>${esc(E050.file)}</b> · ${E050.rows.length} ítems · ${nCon} ${nCon === 1 ? 'nave' : 'naves'} con corte de Datos` +
       (nSin ? ` · <b>${nSin} sin calce en Datos</b> (usan fecha en destino + 3; marcadas "050")` : '') +
       (DET && !DET.cortes ? ' · <b>vuelve a subir el detalle de hoy para calzar más transportes</b>' : '') + '</div>';
-    h += '<table><thead><tr><th>Consolidador</th><th>Nave</th><th>Fecha en destino (050)</th><th>Corte doc. (Datos)</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Maule t</th><th class="num">Valdivia t</th></tr></thead><tbody>';
-    let cur = null, sm = 0, sv = 0, tm = 0, tv = 0;
-    const sub = () => { if (cur !== null) h += `<tr class="tot"><td colspan="6">Total ${esc(cur)}</td><td class="num">${fmt(sm)}</td><td class="num">${fmt(sv)}</td></tr>`; };
+    h += '<table><thead><tr><th>Consolidador</th><th>Nave</th><th>Fecha en destino (050)</th><th>Corte doc. (Datos)</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
+    let cur = null, sm = 0, sv = 0, sp = 0, sr = 0, tm = 0, tv = 0, tp = 0, trr = 0;
+    const sub = () => { if (cur !== null) h += `<tr class="tot"><td colspan="6">Total ${esc(cur)}</td><td class="num">${fmt(sm)}</td><td class="num">${fmt(sv)}</td><td></td><td class="num">${fmt(sp)}</td><td class="num">${fmt(sr)}</td></tr>`; };
     list.forEach(x => {
-      if (x.cons !== cur){ sub(); cur = x.cons; sm = 0; sv = 0; }
+      if (x.cons !== cur){ sub(); cur = x.cons; sm = 0; sv = 0; sp = 0; sr = 0; }
       const up = urgPill(urgency(x.stk));
       const srcTip = x.stkSrc === 'tr' ? 'Mismo n° de transporte en la hoja Datos: corte ' + fdate(x.fcdDet) + ' − 2 días' : (x.stkSrc === 'nave' ? 'Misma nave en la hoja Datos (corte más cercano al esperado): ' + fdate(x.fcdDet) + ' − 2 días' : 'No calza con la hoja Datos: fecha en destino + 3 días');
       const srcPill = x.stkSrc === '050' ? '<span class="pill warn" title="' + srcTip + '">050 +3</span>' : '<span class="pill ok" title="' + srcTip + '">' + (x.stkSrc === 'tr' ? 'Datos · transporte' : 'Datos · nave') + '</span>';
-      h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td>${esc(x.cons)}</td><td><b>${esc(x.nave)}</b></td><td class="mono">${fdate(x.fdest)}</td><td class="mono">${x.fcdDet ? '<b>' + fdate(x.fcdDet) + '</b>' : '—'}</td><td><span class="${up.cls} mono" title="${srcTip}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td></tr>`;
-      sm += x.ma; sv += x.va; tm += x.ma; tv += x.va;
+      h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td>${esc(x.cons)}</td><td><b>${esc(x.nave)}</b></td><td class="mono">${fdate(x.fdest)}</td><td class="mono">${x.fcdDet ? '<b>' + fdate(x.fcdDet) + '</b>' : '—'}</td><td><span class="${up.cls} mono" title="${srcTip}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
+      sm += x.ma; sv += x.va; sp += x.tp; sr += x.tr; tm += x.ma; tv += x.va; tp += x.tp; trr += x.tr;
     });
     sub();
-    h += `<tr class="tot"><td colspan="6">Total general</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td></tr></tbody></table>`;
+    h += `<tr class="tot"><td colspan="6">Total general</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr></tbody></table>`;
     $('tblPrio050').innerHTML = h;
   }
   const sia = siamesData();
@@ -4152,16 +4277,16 @@ function resetPlan(){
 // ================== EXPORTES ==================
 function alertaTxt(u){ return u === 'bad' ? 'VENCIDO' : (u === 'warn' ? 'URGENTE' : (u === 'soon' ? 'PROXIMO' : '')); }
 function prioAoa(){
-  const prio = [['Consolidador','Stk Maximo','Alerta','F corte doc','Nave','Maule t','Valdivia t']];
-  let pCur = null, pMa = 0, pVa = 0, pTm = 0, pTv = 0;
-  const pSub = () => { if (pCur !== null) prio.push(['Total ' + pCur, '', '', '', '', r3(pMa), r3(pVa)]); };
+  const prio = [['Consolidador','Stk Maximo','Alerta','F corte doc','Nave','Maule t','Valdivia t','Formato','Pila t','Rollo t']];
+  let pCur = null, pMa = 0, pVa = 0, pP = 0, pR = 0, pTm = 0, pTv = 0, pTp = 0, pTr = 0;
+  const pSub = () => { if (pCur !== null) prio.push(['Total ' + pCur, '', '', '', '', r3(pMa), r3(pVa), '', r3(pP), r3(pR)]); };
   prioData().forEach(x => {
-    if (x.cons !== pCur){ pSub(); pCur = x.cons; pMa = 0; pVa = 0; }
-    prio.push([x.cons, x.stk, alertaTxt(urgency(x.stk)), x.fcd, x.nave, r3(x.ma), r3(x.va)]);
-    pMa += x.ma; pVa += x.va; pTm += x.ma; pTv += x.va;
+    if (x.cons !== pCur){ pSub(); pCur = x.cons; pMa = 0; pVa = 0; pP = 0; pR = 0; }
+    prio.push([x.cons, x.stk, alertaTxt(urgency(x.stk)), x.fcd, x.nave, r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr)]);
+    pMa += x.ma; pVa += x.va; pP += x.tp; pR += x.tr; pTm += x.ma; pTv += x.va; pTp += x.tp; pTr += x.tr;
   });
   pSub();
-  if (prio.length > 1) prio.push(['TOTAL GENERAL', '', '', '', '', r3(pTm), r3(pTv)]);
+  if (prio.length > 1) prio.push(['TOTAL GENERAL', '', '', '', '', r3(pTm), r3(pTv), '', r3(pTp), r3(pTr)]);
   return prio;
 }
 function resumenG(){
@@ -4332,8 +4457,8 @@ function buildExport(){
     }
   }
   if (E050){
-    out['Prioridades 050'] = [['Consolidador','Nave','Fecha en destino','Corte doc (Datos)','Stk Maximo','Alerta','Origen fecha','Maule t','Valdivia t','Pedidos']]
-      .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.fcdDet || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), x.peds.join(', ')]));
+    out['Prioridades 050'] = [['Consolidador','Nave','Fecha en destino','Corte doc (Datos)','Stk Maximo','Alerta','Origen fecha','Maule t','Valdivia t','Formato','Pila t','Rollo t','Pedidos']]
+      .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.fcdDet || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr), x.peds.join(', ')]));
     const sia2 = siamesData();
     if (sia2.length) out['Pallets siames'] = [['Pedido','Cliente','Tipo pallet','Consolidador','Nave','Items','Maule t','Valdivia t']]
       .concat(sia2.map(s => [s.ped, s.cli, s.desc, s.cons, s.nave, s.items, r3(s.ma), r3(s.va)]));
@@ -4376,8 +4501,8 @@ function buildExport(){
     const af = aoaFmt0782();
     if (af.length > 1) out['UT formato 0782'] = af;
   }
-  const d78 = fmt078Data();
-  if (d78 && Object.keys(d78).length) out['UT formato 078'] = fmtAoa(d78);
+  const a78 = aoaFmt078();
+  if (a78 && a78.length > 1) out['UT formato 078'] = a78;
   return out;
 }
 async function saveFile(name, data){
@@ -4587,8 +4712,8 @@ function exportPDF(){
     if (DET) sections.push(['Prioridades naves (Stk Máximo = corte doc − 2 días, fin de semana → viernes)', prioAoa()]);
     if (E050){
       sections.push(['Prioridades embarques 050 (Stk Máx heredado de Datos: corte doc − 2; sin calce: fecha en destino + 3)',
-        [['Consolidador','Nave','Fecha destino','Corte doc (Datos)','Stk Máximo','Alerta','Origen','Maule t','Valdivia t']]
-          .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.fcdDet || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va)]))]);
+        [['Consolidador','Nave','Fecha destino','Corte doc (Datos)','Stk Máximo','Alerta','Origen','Maule t','Valdivia t','Formato','Pila t','Rollo t']]
+          .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.fcdDet || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr)]))]);
       const siaP = siamesData();
       if (siaP.length) sections.push(['Pallets siames', [['Pedido','Cliente','Tipo pallet','Consolidador','Nave','Maule t','Valdivia t']]
         .concat(siaP.map(s => [s.ped, s.cli, s.desc, s.cons, s.nave, r3(s.ma), r3(s.va)]))]);
@@ -4680,8 +4805,8 @@ function exportPDF(){
     }
     if (TRANS) sections.push(['Programa transporte (zona 1, 1 OT = 1 UT)', transAoa()]);
     if (SAP) sections.push(['Despachos 078 por centro', despAoa()]);
-    const d78p = fmt078Data();
-    if (d78p && Object.keys(d78p).length) sections.push(['UT despachadas hoy por formato — Pila / Rollo (078)', fmtAoa(d78p)]);
+    const a78p = aoaFmt078();
+    if (a78p && a78p.length > 1) sections.push(['UT despachadas hoy por formato — Pila / Rollo (078)', a78p]);
     fname = 'planificacion'; titulo = 'Planificación por planta';
   }
   const {jsPDF} = window.jspdf;
