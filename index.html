@@ -228,6 +228,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <button class="tab" id="mt_riesgo" onclick="setMain('riesgo')">🧯 Cargas en riesgo</button>
       <button class="tab" id="mt_stock" onclick="setMain('stock')">🧱 Stock 073</button>
       <button class="tab" id="mt_plan" onclick="setMain('plan')">📋 Planificación</button>
+      <button class="tab" id="mt_despacho" onclick="setMain('despacho')">🚛 Despacho</button>
       <div class="navlbl">Herramientas</div>
       <button class="tab" id="mt_sim" onclick="setMain('sim')">🧮 Simulador</button>
       <button class="tab" id="mt_cie" onclick="setMain('cie')">⚓ Cierres</button>
@@ -332,9 +333,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <div class="subtabs">
         <button class="subtab active" id="tabG" onclick="setTab('G')" title="Marítimo con nave asignada">✅ Gestionada</button>
         <button class="subtab warn" id="tabN" onclick="setTab('N')" title="Embarque teórico, pendiente de asignar nave">⚠️ No gestionada</button>
-        <button class="subtab warn" id="tabA" onclick="setTab('A')" title="Pedidos con stock en 2+ consolidadores">🚨 Stock repartido</button>
-        <button class="subtab" id="tabS" onclick="setTab('S')" title="Saldos de embarques contabilizados por semana">💰 Saldos</button>
-      </div>
+        <button class="subtab warn" id="tabA" onclick="setTab('A')" title="Pedidos con stock en 2+ consolidadores">🚨 Stock repartido</button>      </div>
       <div class="filters" id="cargaFilters">
         <input type="text" id="q" placeholder="Buscar pedido, cliente, producto, nave…" oninput="render()">
         <select id="fSt" onchange="render()"></select>
@@ -450,16 +449,6 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <div class="secttl">🛬 UT llegando mañana a los destinos (OT)</div>
     <p class="note" id="llegNote"></p>
     <div class="tblbox"><div id="tblLleg"></div></div>
-    <div class="secttl">⏮ Despachado días anteriores (0782) → embarques pendientes</div>
-    <p class="note" id="nota0782">Archivo <b>0782</b> (mismo formato que la 078; <b>la hoja o el archivo debe llamarse "0782"</b>): despachos de días anteriores hacia 1890 DYC SAI, 1893 PC Valp, 1826 P. Coronel, 1803 Cerrillos, 1807 Bod. Nacional, 1808 La Divisa, 1829 DYC THNO y 1861 Internacional, más los despachos a clientes <b>Edipac / MM Packaging</b> solo con guía de salida. Cada pedido se cruza con los embarques <b>Pendientes</b> de la hoja Datos para traer su nave y corte documental. Agrupado por mes → día → consolidador → nave.</p>
-    <div class="tblbox"><div id="tbl0782"></div></div>
-    <div class="secttl">📦 UT despachadas por formato — Pila / Rollo (0782)</div>
-    <p class="note">Del mismo historial 0782: cuántas UT han salido hacia cada destino, separadas por formato (columna <b>Tipo Unidad</b>: S = Pila, R = Rollo), con la nave y el corte documental del pedido. UT = ton ÷ t/UT despacho. Pasa el mouse sobre una nave para ver sus pedidos.</p>
-    <div class="ctrl"><div class="filters">
-      <select id="f0782Per" onchange="renderFmt0782()"><option value="">Todo el historial</option></select>
-      <span class="prog" id="fmt0782Res" style="margin-left:auto;font-size:12px"></span>
-    </div></div>
-    <div class="tblbox"><div id="tblFmt0782"></div></div>
     <div class="secttl">Programa del día vs despachado — <span id="plName2"></span></div>
     <p class="note" id="planNote"></p>
     <div class="ctrl"><div class="filters">
@@ -468,10 +457,28 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <button class="btn spacer" onclick="resetPlan()">Limpiar programa de esta planta</button>
     </div></div>
     <div class="tblbox"><div id="tblPlan2"></div></div>
+    <div class="secttl">📦 UT despachadas hoy por formato — Pila / Rollo (078)</div>
+    <p class="note">Con la <b>078</b> del día y la misma lógica del 0782: UT que llevamos despachadas a 1890, 1893, 1826, 1803, 1807, 1808, 1829 y 1861, más clientes Edipac / MM Packaging con guía de salida; por consolidador → nave, con el corte documental de la hoja Datos y el formato (Tipo Unidad S = Pila, R = Rollo). UT = ton ÷ t/UT despacho.</p>
+    <div class="ctrl"><div class="filters"><span class="prog" id="fmt078Res" style="font-size:12px"></span></div></div>
+    <div class="tblbox"><div id="tblFmt078"></div></div>
     <div class="secttl">📣 Demanda (va en el correo)</div>
     <p class="note">El programa de arriba te indica cuántas UT puedes despachar; con eso armas aquí la demanda como la envías a plantas: destino, UT y nota de entrega (ej: "ENTREGA EL JUEVES"). Se guarda en este navegador y sale en el correo junto con las prioridades.</p>
     <div class="summary"><span>Fecha de la demanda: <input class="cell" style="width:130px" type="date" id="demFecha" onchange="demSetFecha(this.value)"></span><button class="btn" onclick="demAddFila()">+ Agregar destino</button><button class="btn" onclick="demReset()">Reiniciar demanda</button></div>
     <div class="tblbox"><div id="tblDem"></div></div>
+  </section>
+
+  <!-- ============ TAB DESPACHO (historial 0782) ============ -->
+  <section id="sec_despacho" style="display:none">
+    <div class="secttl">📦 UT despachadas por formato — Pila / Rollo (0782)</div>
+    <p class="note">Del historial 0782: cuántas UT han salido hacia cada destino, separadas por formato (columna <b>Tipo Unidad</b>: S = Pila, R = Rollo), con la nave y el corte documental del pedido. UT = ton ÷ t/UT despacho. Pasa el mouse sobre una nave para ver sus pedidos.</p>
+    <div class="ctrl"><div class="filters">
+      <select id="f0782Per" onchange="renderFmt0782()"><option value="">Todo el historial</option></select>
+      <span class="prog" id="fmt0782Res" style="margin-left:auto;font-size:12px"></span>
+    </div></div>
+    <div class="tblbox"><div id="tblFmt0782"></div></div>
+    <div class="secttl">⏮ Despachado días anteriores (0782) → embarques pendientes</div>
+    <p class="note" id="nota0782">Archivo <b>0782</b> (mismo formato que la 078; <b>la hoja o el archivo debe llamarse "0782"</b>): despachos de días anteriores hacia 1890 DYC SAI, 1893 PC Valp, 1826 P. Coronel, 1803 Cerrillos, 1807 Bod. Nacional, 1808 La Divisa, 1829 DYC THNO y 1861 Internacional, más los despachos a clientes <b>Edipac / MM Packaging</b> solo con guía de salida. Cada pedido se cruza con los embarques <b>Pendientes</b> de la hoja Datos para traer su nave y corte documental. Agrupado por mes → día → consolidador → nave.</p>
+    <div class="tblbox"><div id="tbl0782"></div></div>
   </section>
 
   <footer>Cruce Carga Marítima · Centro de Control Logístico · los datos se procesan y guardan solo en tu navegador <span class="cmpc">cmpc<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 C4 9 9 4 20 4 C20 15 15 20 4 20 Z" style="fill:#00a86b"/></svg></span></footer>
@@ -1295,6 +1302,14 @@ function ingest078(aoa, fname, nuevo){
       if (SAP.fmax === null || a[fec] > SAP.fmax) SAP.fmax = a[fec];
     }
   }
+  // detalle por destino / pedido / formato (misma logica que la 0782) para el cuadro de UT por formato
+  if (!SAP.desp) SAP.desp = {};
+  parseDespachos(aoa).forEach(r => {
+    const c = SAP.desp[r.cons] || (SAP.desp[r.cons] = {});
+    const v = c[r.ped] || (c[r.ped] = [0, 0, 0]);
+    const i = r.fm === 'P' ? 0 : (r.fm === 'R' ? 1 : 2);
+    v[i] = r3(v[i] + r.t);
+  });
 }
 
 function destKeyTrans(cod, nombre){
@@ -1356,7 +1371,20 @@ function ingest073(aoa, fname){
     ent: col('entrega'), fent: col('fecha de entrega'), transp: col('transporte'),
     nave: col('nave'), bk: col('booking'), centro: col('centro'), dcentro: col('denom. centro'),
     alm: col('almacen'), blq: col('motivo bloqueo transporte'), dest: col('nombre destinatario'),
-    oc: heads.findIndex(h => h.includes('ped clte')), fstk: col('fecha staking')
+    oc: heads.findIndex(h => h.includes('ped clte')), fstk: col('fecha staking'),
+    tu: col('tipo unidad'), mat: col('material'), aBob: col('ancho de bobina'), aRes: col('ancho de resma')
+  };
+  // formato: Tipo Unidad "Pila (SKID)" / "Rollo (ROLL)"; respaldo por material (CAP.. / CAR..) o medidas
+  const fmt073 = a => {
+    const tu = norm(C.tu >= 0 ? a[C.tu] : '');
+    if (tu.includes('pila') || tu.includes('skid')) return 'P';
+    if (tu.includes('rollo') || tu.includes('roll') || tu.includes('bobina')) return 'R';
+    const mt = String(C.mat >= 0 ? (a[C.mat] || '') : '').toUpperCase();
+    if (/^CAP/.test(mt)) return 'P';
+    if (/^CAR/.test(mt)) return 'R';
+    if (C.aRes >= 0 && numv(a[C.aRes]) > 0) return 'P';
+    if (C.aBob >= 0 && numv(a[C.aBob]) > 0) return 'R';
+    return '';
   };
   const rows = [];
   const centros = {};
@@ -1372,7 +1400,8 @@ function ingest073(aoa, fname){
       ped: txt(C.ped), oc: txt(C.oc), alm: txt(C.alm).toUpperCase(), libre: r3(libre),
       ent: txt(C.ent), fent: a[C.fent] != null && a[C.fent] !== '' ? dstr(a[C.fent]) : '',
       fstk: a[C.fstk] != null && a[C.fstk] !== '' ? dstr(a[C.fstk]) : '',
-      transp: txt(C.transp), nave: txt(C.nave), bk: txt(C.bk), blq: txt(C.blq).toUpperCase()
+      transp: txt(C.transp), nave: txt(C.nave), bk: txt(C.bk), blq: txt(C.blq).toUpperCase(),
+      fm: fmt073(a)
     });
   }
   STK = {file: fname, rows, centros};
@@ -1467,7 +1496,9 @@ function stkCalc(centro){
   const rows = STK.rows.filter(r => r.centro === centro);
   const S = {p09: 0, semi002: 0, otrosAlm: 0, total: 0,
     bloqM: 0, bloqI: 0, chdir: {}, chbod: 0,
-    porgM: 0, porgI: 0, sineM: 0, sineI: 0, gestM: 0, gestI: 0};
+    porgM: 0, porgI: 0, sineM: 0, sineI: 0, gestM: 0, gestI: 0,
+    // gestionado abierto por formato: P pila / R rollo / O sin formato (073 subido antes de esta version)
+    gestMP: 0, gestMR: 0, gestMO: 0, gestIP: 0, gestIR: 0, gestIO: 0};
   rows.forEach(r => {
     S.total += r.libre;
     if (r.alm === 'P09'){ S.p09 += r.libre; return; }
@@ -1478,7 +1509,11 @@ function stkCalc(centro){
     if (g === 'CHBOD'){ S.chbod += r.libre; return; }
     const e = stkEstado(r);
     if (e === 'BLOQ'){ if (g === 'MAR') S.bloqM += r.libre; else S.bloqI += r.libre; }
-    else if (e === 'GEST'){ if (g === 'MAR') S.gestM += r.libre; else S.gestI += r.libre; }
+    else if (e === 'GEST'){
+      const sf = r.fm === 'P' ? 'P' : (r.fm === 'R' ? 'R' : 'O');
+      if (g === 'MAR'){ S.gestM += r.libre; S['gestM' + sf] += r.libre; }
+      else { S.gestI += r.libre; S['gestI' + sf] += r.libre; }
+    }
     else if (e === 'PORG'){ if (g === 'MAR') S.porgM += r.libre; else S.porgI += r.libre; }
     else { if (g === 'MAR') S.sineM += r.libre; else S.sineI += r.libre; }
   });
@@ -1503,6 +1538,13 @@ function stkRowsDet(centro, cat){
     if (cat === 'BLOQ_I') return e === 'BLOQ' && g === 'INT';
     if (cat === 'GEST_M') return e === 'GEST' && g === 'MAR';
     if (cat === 'GEST_I') return e === 'GEST' && g === 'INT';
+    // gestionado por formato: GEST_M_P / GEST_M_R / GEST_M_O (igual para _I)
+    const mf = cat.match(/^GEST_([MI])_([PRO])$/);
+    if (mf){
+      if (e !== 'GEST' || g !== (mf[1] === 'M' ? 'MAR' : 'INT')) return false;
+      const sf = r.fm === 'P' ? 'P' : (r.fm === 'R' ? 'R' : 'O');
+      return sf === mf[2];
+    }
     if (cat === 'PORG_M') return e === 'PORG' && g === 'MAR';
     if (cat === 'PORG_I') return e === 'PORG' && g === 'INT';
     if (cat === 'SINE_M') return e === 'SINE' && g === 'MAR';
@@ -1837,7 +1879,7 @@ function buscarGlobal(){
   const v = $('gq').value.trim();
   if (!v) return;
   setMain('carga');
-  if (TAB === 'A' || TAB === 'S') setTab('G');
+  if (TAB === 'A') setTab('G');
   $('q').value = v;
   render();
   window.scrollTo({top: 0});
@@ -1934,6 +1976,8 @@ const STK_MODAL_DEF = {
   PORG_M: ['Por Gestionar Marítimo', ['PORG_M']], PORG_I: ['Por Gestionar Terrestre Internacional', ['PORG_I']],
   SINE_M: ['Sin Entrega Marítimo', ['SINE_M']], SINE_I: ['Sin Entrega Internacional', ['SINE_I']],
   GEST_M: ['Gestionado Marítimo', ['GEST_M']], GEST_I: ['Gestionado Terrestre Internacional', ['GEST_I']],
+  GEST_M_P: ['Gestionado Marítimo · Pila', ['GEST_M_P']], GEST_M_R: ['Gestionado Marítimo · Rollo', ['GEST_M_R']], GEST_M_O: ['Gestionado Marítimo · sin formato', ['GEST_M_O']],
+  GEST_I_P: ['Gestionado Internacional · Pila', ['GEST_I_P']], GEST_I_R: ['Gestionado Internacional · Rollo', ['GEST_I_R']], GEST_I_O: ['Gestionado Internacional · sin formato', ['GEST_I_O']],
   CHDIR: ['Chile Directo', ['CHDIR']], CHBOD: ['Chile Bodega Nacional', ['CHBOD']],
   SEMI: ['Semielaborado Redirigidos', ['SEMI']], P09: ['Almacén P09', ['P09']], OTROS_ALM: ['Otros almacenes', ['OTROS_ALM']]
 };
@@ -2052,11 +2096,12 @@ function prio050Modal(cons, nave, k){
   if (rows.length && rows[0].ntr === undefined) h = '<p class="note" style="padding:10px 12px 0">El n° de transporte (columna A del 050) se guarda desde ahora: vuelve a subir el 050 de hoy para verlo.</p>' + h;
   openModal(`📌 ${esc(nave)} — ${esc(cons)} <span class="cli">· pendiente de embarcar (050)</span>`, h, xlsDef('Nave 050 ' + nave + ' ' + cons, aoa));
 }
-// ================== 0782: DESPACHADO POR PLANTA DIAS ANTERIORES ==================
-// Misma estructura que la 078; destino = SEGUNDA columna 'Centro' (centro 2). Se toman los despachos a
-// 1890/1826/1803/1807/1808/1829/1861 y los a clientes Edipac / MM Packaging SOLO con guia de salida.
+// ================== DESPACHOS POR DESTINO (078 del dia y 0782 de dias anteriores) ==================
+// Formato 078; destino = columna del centro destino (centro 2). Se toman los despachos de 1801/1802 a
+// 1890/1893/1826/1803/1807/1808/1829/1861 y los a clientes Edipac / MM Packaging SOLO con guia de salida.
 const CONS_0782 = {'1890':'DYC SAI','1893':'PC Valp','1826':'Puerto Coronel','1803':'Cerrillos','1807':'Bodega Nacional','1808':'La Divisa','1829':'DYC THNO','1861':'Internacional'};
-function ingest0782(aoa, fname){
+// Filas de despacho {f, cons, ped, t, fm} (fm: 'P' pila / 'R' rollo / '' desconocido)
+function parseDespachos(aoa){
   const heads = aoa[0].map(norm);
   const ix = {};
   heads.forEach((h, i) => { if (!(h in ix)) ix[h] = i; });
@@ -2107,6 +2152,10 @@ function ingest0782(aoa, fname){
     if (!f) continue;
     rows.push({f, cons, ped: String(a[C.ped] || '').trim().toUpperCase(), t: r3(cant), fm: fmtDe(a)});
   }
+  return rows;
+}
+function ingest0782(aoa, fname){
+  const rows = parseDespachos(aoa);
   // HISTORIAL por dias: los dias que trae el archivo REEMPLAZAN su dia en el historial; el resto se conserva
   // fmt[cons][ped] = [ton pila, ton rollo]
   const porDia = {}, porDiaF = {};
@@ -2310,6 +2359,48 @@ function pillCorteDias(fcd){
   const pc = dd < 0 ? 'pill bad' : (dd === 0 ? 'pill warn' : (dd <= 2 ? 'pill soon' : 'pill ok'));
   return `<span class="${pc} mono"><b>${fdate(fcd)}</b></span>`;
 }
+// ---- Tabla generica de UT por formato: data = {destino: {clave: {nave, fcd, p, r, o, peds}}} (p/r/o = ton pila/rollo/sin formato)
+function fmtTotales(data){
+  let p = 0, r = 0, o = 0;
+  Object.values(data).forEach(c => Object.values(c).forEach(n => { p = r3(p + n.p); r = r3(r + n.r); o = r3(o + n.o); }));
+  return {p, r, o};
+}
+function fmtResumenTxt(T){
+  const U = t => t / CFG.tDesp;
+  return `<b>${fmtU(U(T.p + T.r + T.o))} UT</b> despachadas · Pila <b>${fmtU(U(T.p))} UT</b> (${fmt(T.p)} t) · Rollo <b>${fmtU(U(T.r))} UT</b> (${fmt(T.r)} t)` +
+    (T.o > 0.0005 ? ` · sin formato ${fmtU(U(T.o))} UT` : '');
+}
+function fmtTablaHTML(data, cerr, toggleFn){
+  const U = t => t / CFG.tDesp;
+  const T = fmtTotales(data);
+  const hayO = T.o > 0.0005;
+  const celdas = s => `<td class="num">${s.p > 0.0005 ? fmtU(U(s.p)) : '—'}</td><td class="num">${s.r > 0.0005 ? fmtU(U(s.r)) : '—'}</td>` +
+    (hayO ? `<td class="num">${s.o > 0.0005 ? fmtU(U(s.o)) : '—'}</td>` : '') +
+    `<td class="num"><b>${fmtU(U(s.p + s.r + s.o))}</b></td><td class="num">${fmt(s.p + s.r + s.o)}</td>`;
+  let h = `<table><thead><tr><th>Destino / Nave</th><th>Corte doc.</th><th class="num">UT Pila</th><th class="num">UT Rollo</th>${hayO ? '<th class="num">UT sin formato</th>' : ''}<th class="num">UT total</th><th class="num">Ton</th></tr></thead><tbody>`;
+  Object.keys(data).sort().forEach(cons => {
+    const naves = Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999'));
+    const sc = {p: 0, r: 0, o: 0};
+    naves.forEach(n => { sc.p = r3(sc.p + n.p); sc.r = r3(sc.r + n.r); sc.o = r3(sc.o + n.o); });
+    const abierto = !cerr.has(cons);
+    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="${toggleFn}(this.dataset.c)" data-c="${esc(cons)}"><td colspan="2"><span class="caret">▾</span>⚓ <b>${esc(cons)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'}</span></td>${celdas(sc)}</tr>`;
+    if (abierto) naves.forEach(n => {
+      h += `<tr class="det" title="Pedidos: ${esc(n.peds.join(', '))}"><td style="padding-left:30px">🚢 <b>${esc(n.nave)}</b> <span class="cli">· ${n.peds.length} ${n.peds.length === 1 ? 'pedido' : 'pedidos'}</span></td><td>${pillCorteDias(n.fcd)}</td>${celdas(n)}</tr>`;
+    });
+  });
+  h += `<tr class="tot"><td colspan="2">Total</td>${celdas(T)}</tr></tbody></table>`;
+  return h;
+}
+function fmtAoa(data){
+  const aoa = [['Destino','Nave','Corte doc','UT Pila','UT Rollo','UT sin formato','UT total','Ton Pila','Ton Rollo','Ton total']];
+  Object.keys(data).sort().forEach(cons => {
+    Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999')).forEach(n => {
+      const tt = r3(n.p + n.r + n.o);
+      aoa.push([cons, n.nave, n.fcd, r3(n.p / CFG.tDesp), r3(n.r / CFG.tDesp), r3(n.o / CFG.tDesp), r3(tt / CFG.tDesp), r3(n.p), r3(n.r), tt]);
+    });
+  });
+  return aoa;
+}
 const FMT0782_CERR = new Set();
 function tFmtConsToggle(k){ if (FMT0782_CERR.has(k)) FMT0782_CERR.delete(k); else FMT0782_CERR.add(k); renderFmt0782(); }
 function renderFmt0782(){
@@ -2329,40 +2420,50 @@ function renderFmt0782(){
     fechas.map(f => `<option value="D:${f}">Día ${fdate(f)}</option>`).join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
   const data = fmt0782Data(sel.value);
-  const U = t => t / CFG.tDesp;
-  let tp = 0, trr = 0, to = 0;
-  Object.values(data).forEach(c => Object.values(c).forEach(n => { tp = r3(tp + n.p); trr = r3(trr + n.r); to = r3(to + n.o); }));
-  const hayO = to > 0.0005;
-  res.innerHTML = `<b>${fmtU(U(tp + trr + to))} UT</b> despachadas · Pila <b>${fmtU(U(tp))} UT</b> (${fmt(tp)} t) · Rollo <b>${fmtU(U(trr))} UT</b> (${fmt(trr)} t)` +
-    (hayO ? ` · sin formato ${fmtU(U(to))} UT` : '');
-  const celdas = s => `<td class="num">${s.p > 0.0005 ? fmtU(U(s.p)) : '—'}</td><td class="num">${s.r > 0.0005 ? fmtU(U(s.r)) : '—'}</td>` +
-    (hayO ? `<td class="num">${s.o > 0.0005 ? fmtU(U(s.o)) : '—'}</td>` : '') +
-    `<td class="num"><b>${fmtU(U(s.p + s.r + s.o))}</b></td><td class="num">${fmt(s.p + s.r + s.o)}</td>`;
-  let h = `<table><thead><tr><th>Destino / Nave</th><th>Corte doc.</th><th class="num">UT Pila</th><th class="num">UT Rollo</th>${hayO ? '<th class="num">UT sin formato</th>' : ''}<th class="num">UT total</th><th class="num">Ton</th></tr></thead><tbody>`;
-  Object.keys(data).sort().forEach(cons => {
-    const naves = Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999'));
-    const sc = {p: 0, r: 0, o: 0};
-    naves.forEach(n => { sc.p = r3(sc.p + n.p); sc.r = r3(sc.r + n.r); sc.o = r3(sc.o + n.o); });
-    const abierto = !FMT0782_CERR.has(cons);
-    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="tFmtConsToggle(this.dataset.c)" data-c="${esc(cons)}"><td colspan="2"><span class="caret">▾</span>⚓ <b>${esc(cons)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'}</span></td>${celdas(sc)}</tr>`;
-    if (abierto) naves.forEach(n => {
-      h += `<tr class="det" title="Pedidos: ${esc(n.peds.join(', '))}"><td style="padding-left:30px">🚢 <b>${esc(n.nave)}</b> <span class="cli">· ${n.peds.length} ${n.peds.length === 1 ? 'pedido' : 'pedidos'}</span></td><td>${pillCorteDias(n.fcd)}</td>${celdas(n)}</tr>`;
-    });
-  });
-  h += `<tr class="tot"><td colspan="2">Total</td>${celdas({p: tp, r: trr, o: to})}</tr></tbody></table>`;
-  if (hayO) h = '<p class="note" style="padding:10px 12px 0">Hay días cargados antes de esta versión sin el formato: <b>vuelve a subir el 0782</b> de esos días para separarlos en Pila / Rollo.</p>' + h;
+  const T = fmtTotales(data);
+  res.innerHTML = fmtResumenTxt(T);
+  let h = fmtTablaHTML(data, FMT0782_CERR, 'tFmtConsToggle');
+  if (T.o > 0.0005) h = '<p class="note" style="padding:10px 12px 0">Hay días cargados antes de esta versión sin el formato: <b>vuelve a subir el 0782</b> de esos días para separarlos en Pila / Rollo.</p>' + h;
   el.innerHTML = h;
 }
-function aoaFmt0782(){
-  const aoa = [['Destino','Nave','Corte doc','UT Pila','UT Rollo','UT sin formato','UT total','Ton Pila','Ton Rollo','Ton total']];
-  const data = fmt0782Data('');
-  Object.keys(data).sort().forEach(cons => {
-    Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999')).forEach(n => {
-      const tt = r3(n.p + n.r + n.o);
-      aoa.push([cons, n.nave, n.fcd, r3(n.p / CFG.tDesp), r3(n.r / CFG.tDesp), r3(n.o / CFG.tDesp), r3(tt / CFG.tDesp), r3(n.p), r3(n.r), tt]);
+function aoaFmt0782(){ return fmtAoa(fmt0782Data('')); }
+// ---- Mismo cuadro con la 078 del dia (Planificacion): cruce en vivo con los pendientes de la hoja Datos
+function fmt078Data(){
+  if (!SAP || !SAP.desp) return null;
+  const hayDet = !!(DET && DET.riesgo);
+  const pedMap = {};
+  ((DET && DET.riesgo) || []).forEach(x => {
+    const cur = pedMap[x.ped];
+    if (!cur || (x.fcd && (!cur.c || x.fcd < cur.c))) pedMap[x.ped] = {n: x.nave, c: x.fcd};
+  });
+  const out = {};
+  Object.keys(SAP.desp).forEach(cons => {
+    const c = out[cons] = {};
+    Object.keys(SAP.desp[cons]).forEach(ped => {
+      const v = SAP.desp[cons][ped];
+      const pd = pedMap[ped];
+      const nave = pd ? (pd.n || '—') : (hayDet ? 'Sin embarque pendiente' : 'Sin cruce (sube el detalle)');
+      const fcd = pd ? (pd.c || '') : '';
+      const nk = nave + '||' + fcd;
+      const n = c[nk] || (c[nk] = {nave, fcd, p: 0, r: 0, o: 0, peds: []});
+      n.p = r3(n.p + v[0]); n.r = r3(n.r + v[1]); n.o = r3(n.o + v[2]);
+      if (!n.peds.includes(ped)) n.peds.push(ped);
     });
   });
-  return aoa;
+  return out;
+}
+const FMT078_CERR = new Set();
+function tFmt078Toggle(k){ if (FMT078_CERR.has(k)) FMT078_CERR.delete(k); else FMT078_CERR.add(k); renderFmt078(); }
+function renderFmt078(){
+  const el = $('tblFmt078'), res = $('fmt078Res');
+  if (!el) return;
+  const vacio = msg => { res.textContent = ''; el.innerHTML = '<div class="empty">' + msg + '</div>'; };
+  if (!SAP) return vacio('Sube la <b>078</b> del día para ver las UT despachadas por formato.');
+  const data = fmt078Data();
+  if (!data) return vacio('La 078 guardada es de una versión anterior: <b>vuelve a subir la 078</b> de hoy.');
+  if (!Object.keys(data).length) return vacio('La 078 no trae despachos a consolidadores ni a clientes Edipac / MM Packaging con guía.');
+  res.innerHTML = fmtResumenTxt(fmtTotales(data)) + (SAP.fmin !== null ? ` · 078 del ${fdate(serialToISO(SAP.fmin))}` : '');
+  el.innerHTML = fmtTablaHTML(data, FMT078_CERR, 'tFmt078Toggle');
 }
 // ================== CARGAS EN RIESGO (cruce Datos + 050 por pedido/posicion) ==================
 const RIESGO_NOM = {'1801':'Planta Maule','1802':'Planta Valdivia','1803':'Cerrillos','1807':'Bodega Nacional','1808':'La Divisa','1822':'1822','1826':'Puerto Coronel','1828':'1828','1829':'DYC THNO','1861':'Internacional','1890':'DYC SAI','1893':'PC Valp'};
@@ -2628,7 +2729,7 @@ function urgPill(u){
 function irTab(m){ setMain(m); window.scrollTo({top: 0}); }
 function irPrio(u){ $('fPUrg').value = u; irTab('prio'); }
 function irCargaTab(t){ setMain('carga'); setTab(t); window.scrollTo({top: 0}); }
-function irSaldos(){ irCargaTab('S'); }
+function irSaldos(){ saldosModal(); }
 function ring(pct, tono){
   const tn = RING_TONOS[tono || 'brand'] || RING_TONOS.brand;
   const r = 15.9, c = 2 * Math.PI * r;
@@ -2654,16 +2755,17 @@ function kpis(){
 
 function setMain(m){
   MAIN = m;
-  ['resumen','carga','prio','riesgo','stock','sim','cie','plan'].forEach(x => {
+  ['resumen','carga','prio','riesgo','stock','sim','cie','plan','despacho'].forEach(x => {
     $('mt_' + x).classList.toggle('active', x === m);
     let show = x === m;
     if (x === 'carga' && !DET) show = false;
     $('sec_' + x).style.display = show ? '' : 'none';
   });
   if (m === 'resumen') renderResumen();
-  if (m === 'carga' && DET){ renderFaltaCarga(); if (TAB === 'A'){ setTab('A'); } else if (TAB === 'S'){ setTab('S'); } else { refreshSelects(); render(); } }
+  if (m === 'carga' && DET){ renderFaltaCarga(); if (TAB === 'A'){ setTab('A'); } else { refreshSelects(); render(); } }
   if (m === 'prio'){ renderPrio(); renderPrio050(); }
   if (m === 'riesgo') renderRiesgo();
+  if (m === 'despacho'){ renderFmt0782(); render0782(); }
   if (m === 'stock') renderStock();
   if (m === 'sim') renderSim();
   if (m === 'cie') renderCierres();
@@ -2842,7 +2944,7 @@ function renderResumen(){
   if (DET && DET.saldos && DET.saldos.length){
     let sw = 0;
     DET.saldos.forEach(s => sw += s.tot);
-    k += `<div class="kpi kpr ${sw > 0 ? 'n' : 'g'}" title="Saldos de embarques contabilizados — doble clic: abrir Saldos" ondblclick="irSaldos()"><div><div class="lbl">Saldos pendientes</div><div class="val">${fmt(sw)} t</div><div class="det">${DET.saldos.length} naves con saldo</div></div>${deco(sw > 0 ? 'dotsWarn' : 'dots')}</div>`;
+    k += `<div class="kpi kpr ${sw > 0 ? 'n' : 'g'}" title="Saldos de embarques contabilizados — doble clic: ver el detalle" ondblclick="irSaldos()"><div><div class="lbl">Saldos pendientes</div><div class="val">${fmt(sw)} t</div><div class="det">${DET.saldos.length} naves con saldo</div></div>${deco(sw > 0 ? 'dotsWarn' : 'dots')}</div>`;
   }
   if (DET && DET.alert) k += `<div class="kpi kpr ${DET.alert.length ? 'n' : 'g'}" title="Doble clic: abrir Stock repartido" ondblclick="irCargaTab('A')"><div><div class="lbl">Stock repartido</div><div class="val">${DET.alert.length}</div><div class="det">embarques en 2+ consolidadores</div></div>${deco(DET.alert.length ? 'dotsWarn' : 'dots')}</div>`;
   $('resKpis').innerHTML = k || '<div class="empty">Sube el detalle de cartulinas para ver el resumen de carga.</div>';
@@ -3237,8 +3339,8 @@ const STK_CATS = [
   ['P09A', 'Almacén P09', null, false],
   ['NOG', 'No Gestionado', [['PORG_M','Por Gestionar Marítimo'], ['PORG_I','Por Gestionar Terrestre Internacional'], ['SINE_M','Sin Entrega Marítimo'], ['SINE_I','Sin Entrega Internacional']], true],
   ['CHBOD', 'Chile Bodega Nacional', null, false],
-  ['GEST_M', 'Gestionado Marítimo', null, false],
-  ['GEST_I', 'Gestionado Terrestre Internacional', null, false]
+  ['GEST_M', 'Gestionado Marítimo', [['GEST_M_P','Pila'], ['GEST_M_R','Rollo'], ['GEST_M_O','Sin formato (resube el 073)']], false],
+  ['GEST_I', 'Gestionado Terrestre Internacional', [['GEST_I_P','Pila'], ['GEST_I_R','Rollo'], ['GEST_I_O','Sin formato (resube el 073)']], false]
 ];
 function stkResumen(centro){
   const S = stkCalc(centro);
@@ -3255,7 +3357,8 @@ function stkResumen(centro){
     if (subs === 'clientes'){
       Object.keys(S.chdir).sort().forEach(c => filas.push({tipo: 'sub', lbl: c, t: S.chdir[c], pPar: pct(S.chdir[c]), cat: 'CHDIR'}));
     } else if (Array.isArray(subs)){
-      const sv = {BLOQ_M: S.bloqM, BLOQ_I: S.bloqI, PORG_M: S.porgM, PORG_I: S.porgI, SINE_M: S.sineM, SINE_I: S.sineI};
+      const sv = {BLOQ_M: S.bloqM, BLOQ_I: S.bloqI, PORG_M: S.porgM, PORG_I: S.porgI, SINE_M: S.sineM, SINE_I: S.sineI,
+        GEST_M_P: S.gestMP, GEST_M_R: S.gestMR, GEST_M_O: S.gestMO, GEST_I_P: S.gestIP, GEST_I_R: S.gestIR, GEST_I_O: S.gestIO};
       subs.forEach(([sid, slbl]) => { if (sv[sid] > 0.0005) filas.push({tipo: 'sub', lbl: slbl, t: sv[sid], pPar: pct(sv[sid]), cat: sid}); });
     }
   });
@@ -3405,7 +3508,9 @@ function renderStock(){
   $('stkKpis').innerHTML =
     kSt('', 'Stock Total', SS.total, esc(STK.centros[STKC]), deco('rip'), 'TOT') +
     kSt('n', 'No Gestionado', nog, pctK(nog) + ' del total', ring(pctN(nog), 'warn'), 'NOG') +
-    kSt('g', 'Gestionado', SS.gestM + SS.gestI, pctK(SS.gestM + SS.gestI) + ' del total', ring(pctN(SS.gestM + SS.gestI)), 'GESTT') +
+    kSt('g', 'Gestionado', SS.gestM + SS.gestI, pctK(SS.gestM + SS.gestI) + ' del total' +
+      ((SS.gestMP + SS.gestIP + SS.gestMR + SS.gestIR) > 0.5 ? ` · Pila ${nf0.format(SS.gestMP + SS.gestIP)} · Rollo ${nf0.format(SS.gestMR + SS.gestIR)}` : ''),
+      ring(pctN(SS.gestM + SS.gestI)), 'GESTT') +
     kSt('n', 'Bloqueo de crédito', SS.bloqM + SS.bloqI, pctK(SS.bloqM + SS.bloqI) + ' del total', ring(pctN(SS.bloqM + SS.bloqI), 'bad'), 'BLOQT') +
     kSt('', 'Semielaborado + P09', SS.semi002 + SS.p09, pctK(SS.semi002 + SS.p09) + ' del total', ring(pctN(SS.semi002 + SS.p09), 'gray'), 'SEMIP09');
   renderChartDest();
@@ -3462,7 +3567,7 @@ function renderStock(){
   h += '</tbody></table>';
   $('tblStock').innerHTML = h;
   // selector de categoría para detalle (Semielaborado y P09 se consultan aquí)
-  const cats = [['GEST_M','Gestionado Marítimo'], ['GEST_I','Gestionado Terrestre Internacional'], ['PORG_M','Por Gestionar Marítimo'], ['PORG_I','Por Gestionar Terrestre Internacional'], ['SINE_M','Sin Entrega Marítimo'], ['SINE_I','Sin Entrega Internacional'], ['BLOQ_M','Bloqueado Marítimo'], ['BLOQ_I','Bloqueado Internacional'], ['CHDIR','Chile Directo'], ['CHBOD','Chile Bodega Nacional'], ['SEMI','Semielaborado (SEMI sin embarque)'], ['P09','Almacén P09']];
+  const cats = [['GEST_M','Gestionado Marítimo'], ['GEST_M_P','Gestionado Marítimo · Pila'], ['GEST_M_R','Gestionado Marítimo · Rollo'], ['GEST_I','Gestionado Terrestre Internacional'], ['GEST_I_P','Gestionado Internacional · Pila'], ['GEST_I_R','Gestionado Internacional · Rollo'], ['PORG_M','Por Gestionar Marítimo'], ['PORG_I','Por Gestionar Terrestre Internacional'], ['SINE_M','Sin Entrega Marítimo'], ['SINE_I','Sin Entrega Internacional'], ['BLOQ_M','Bloqueado Marítimo'], ['BLOQ_I','Bloqueado Internacional'], ['CHDIR','Chile Directo'], ['CHBOD','Chile Bodega Nacional'], ['SEMI','Semielaborado (SEMI sin embarque)'], ['P09','Almacén P09']];
   const cur = $('stkCat').value;
   $('stkCat').innerHTML = cats.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   if (cats.some(([v]) => v === cur)) $('stkCat').value = cur;
@@ -3531,87 +3636,32 @@ function setTab(t){
   $('tabG').classList.toggle('active', t === 'G');
   $('tabN').classList.toggle('active', t === 'N');
   $('tabA').classList.toggle('active', t === 'A');
-  $('tabS').classList.toggle('active', t === 'S');
-  $('cargaFilters').style.display = (t === 'A' || t === 'S') ? 'none' : '';
+  $('cargaFilters').style.display = t === 'A' ? 'none' : '';
   $('btnSel').style.display = t === 'N' ? '' : 'none';
   syncExpandBtn();
   if (t === 'A'){ renderAlert(); return; }
-  if (t === 'S'){ renderSaldos(); return; }
   refreshSelects();
   render();
 }
-// ================== SALDOS CONTABILIZADOS (matriz semana x nave, ubicaciones en columnas) ==================
-const SALF = {sem: '', cons: '', nave: '', ub: '', ord: 'sem'};
-const SAL_OPEN = new Set();
-function salSet(campo, v){ SALF[campo] = v; renderSaldos(); }
-function salToggle(sem){
-  if (SAL_OPEN.has(sem)) SAL_OPEN.delete(sem); else SAL_OPEN.add(sem);
-  renderSaldos();
-}
-function salExpand(abrir){
-  SAL_OPEN.clear();
-  if (abrir) ((DET && DET.saldos) || []).forEach(s => SAL_OPEN.add(s.sem));
-  renderSaldos();
-}
+// ================== SALDOS CONTABILIZADOS (solo como ventana desde el indicador del Resumen) ==================
 const UBIC_ORDEN = ['CORONEL','VALDIVIA','MAULE','DYC SAI','DYC THNO','PC VALP','BOD. NAC.'];
-function renderSaldos(){
-  const all = (DET && DET.saldos) || [];
-  const opt = (vals, cur, lbl) => `<option value="">${lbl}</option>` + vals.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  const semanas = [...new Set(all.map(s => s.sem))].sort();
-  const semLbl = {};
-  all.forEach(s => semLbl[s.sem] = s.semLbl);
-  let list = all.filter(s => (!SALF.sem || s.sem === SALF.sem) && (!SALF.cons || s.cons === SALF.cons) && (!SALF.nave || s.nave === SALF.nave) && (!SALF.ub || (s.u[SALF.ub] || 0) > 0));
-  if (SALF.ord === 'saldo') list = list.slice().sort((a, b) => b.tot - a.tot);
-  else if (SALF.ord === 'nave') list = list.slice().sort((a, b) => (a.nave + a.sem).localeCompare(b.nave + b.sem));
+function saldosModal(){
+  const all = ((DET && DET.saldos) || []).slice().sort((a, b) => (a.sem + a.nave).localeCompare(b.sem + b.nave));
+  if (!all.length) return toast('Sin saldos de embarques contabilizados');
   const cols = UBIC_ORDEN.filter(u => all.some(s => (s.u[u] || 0) > 0));
-  const naves = [...new Set(all.map(s => s.nave))].sort();
-  const conss = [...new Set(all.map(s => s.cons))].sort();
+  let h = '<p class="note" style="padding:10px 12px 0">Embarques <b>contabilizados</b> (zarpe real) que dejaron stock en planta o consolidador · semana martes a lunes.</p>';
+  h += '<table><thead><tr><th>Semana</th><th>Nave</th><th>Consolidador</th>' + cols.map(u => `<th class="num">${esc(u)}</th>`).join('') + '<th class="num">Total t</th></tr></thead><tbody>';
+  const aoa = [['Semana', 'Nave', 'Consolidador'].concat(cols).concat(['Total t', 'Pedidos'])];
   let tt = 0;
-  list.forEach(s => tt += SALF.ub ? (s.u[SALF.ub] || 0) : s.tot);
-  $('summary').innerHTML =
-    `<span>Saldos de embarques <b>contabilizados</b> · zarpe real · semana martes a lunes (n° −1): <b>${list.length}</b> naves</span>` +
-    `<span>Total saldo: <b>${fmt(tt)} t</b></span>` +
-    (!DET || !DET.saldos ? '<span class="prog">— vuelve a subir el detalle para calcular esto</span>' : '');
-  let h = '<div class="filters" style="padding:10px 10px 0">' +
-    `<select class="btn" onchange="salSet('sem', this.value)"><option value="">Semana: todas</option>${semanas.map(sk => `<option value="${esc(sk)}" ${sk === SALF.sem ? 'selected' : ''}>${esc(semLbl[sk] || sk)}</option>`).join('')}</select>` +
-    `<select class="btn" onchange="salSet('cons', this.value)">${opt(conss, SALF.cons, 'Consolidador: todos')}</select>` +
-    `<select class="btn" onchange="salSet('nave', this.value)">${opt(naves, SALF.nave, 'Nave: todas')}</select>` +
-    `<select class="btn" onchange="salSet('ub', this.value)"><option value="">Ubicación: todas</option>${UBIC_ORDEN.map(u => `<option value="${esc(u)}" ${u === SALF.ub ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>` +
-    `<select class="btn" onchange="salSet('ord', this.value)"><option value="sem" ${SALF.ord === 'sem' ? 'selected' : ''}>Orden: semana</option><option value="nave" ${SALF.ord === 'nave' ? 'selected' : ''}>Orden: nave</option><option value="saldo" ${SALF.ord === 'saldo' ? 'selected' : ''}>Orden: mayor saldo</option></select>` +
-    `<button class="btn" onclick="salExpand(true)">▾ Abrir todo</button><button class="btn" onclick="salExpand(false)">▸ Cerrar todo</button>` +
-    '</div>';
-  if (!list.length){
-    $('tbl').innerHTML = h + '<div class="empty">Sin saldos con los filtros actuales ✅</div>';
-    return;
-  }
-  h += '<table><thead><tr><th>Semana / Nave</th>' + cols.map(u => `<th class="num">${esc(u)}</th>`).join('') + '<th class="num">Total</th><th class="num">Pedidos</th></tr></thead><tbody>';
-  const agrupar = SALF.ord === 'sem';
-  const porSem = {};
-  list.forEach(s => { (porSem[s.sem] = porSem[s.sem] || []).push(s); });
-  const filaNave = s => `<tr class="det" title="${esc(s.peds.join(', '))} · ${esc(s.cons)}"><td style="padding-left:${agrupar ? 30 : 10}px"><b>${esc(s.nave)}</b> <span class="cli">${esc(s.cons)}</span></td>` +
-    cols.map(u => `<td class="num">${(s.u[u] || 0) > 0 ? fmt(s.u[u]) : '—'}</td>`).join('') +
-    `<td class="num"><b>${fmt(s.tot)}</b></td><td class="num">${s.peds.length}</td></tr>`;
-  if (agrupar){
-    Object.keys(porSem).sort().forEach(sk => {
-      const g = porSem[sk];
-      const abierto = SAL_OPEN.has(sk);
-      const sums = {};
-      let gt = 0;
-      g.forEach(s => { cols.forEach(u => sums[u] = (sums[u] || 0) + (s.u[u] || 0)); gt += s.tot; });
-      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="salToggle('${esc(sk)}')"><td><span class="caret">▾</span><b>${esc(semLbl[sk])}</b> <span class="cnt">· ${g.length} naves</span></td>` +
-        cols.map(u => `<td class="num">${sums[u] > 0.05 ? `<b>${fmt(sums[u])}</b>` : '—'}</td>`).join('') +
-        `<td class="num"><b>${fmt(gt)}</b></td><td></td></tr>`;
-      if (abierto) g.forEach(s => { h += filaNave(s); });
-    });
-  } else {
-    list.forEach(s => { h += filaNave(s); });
-  }
-  const totU = {};
-  let totG = 0;
-  list.forEach(s => { cols.forEach(u => totU[u] = (totU[u] || 0) + (s.u[u] || 0)); totG += s.tot; });
-  h += `<tr class="tot"><td>Total general</td>` + cols.map(u => `<td class="num">${fmt(totU[u] || 0)}</td>`).join('') + `<td class="num">${fmt(totG)}</td><td></td></tr>`;
-  h += '</tbody></table>';
-  $('tbl').innerHTML = h;
+  all.forEach(s => {
+    tt += s.tot;
+    h += `<tr class="det" title="Pedidos: ${esc(s.peds.join(', '))}"><td class="mono">${esc(s.semLbl)}</td><td><b>${esc(s.nave)}</b></td><td class="cli">${esc(s.cons)}</td>` +
+      cols.map(u => `<td class="num">${(s.u[u] || 0) > 0 ? fmt(s.u[u]) : '—'}</td>`).join('') + `<td class="num"><b>${fmt(s.tot)}</b></td></tr>`;
+    aoa.push([s.semLbl, s.nave, s.cons].concat(cols.map(u => s.u[u] ? r3(s.u[u]) : '')).concat([r3(s.tot), s.peds.join(', ')]));
+  });
+  h += `<tr class="tot"><td colspan="${3 + cols.length}">Total (${all.length} naves)</td><td class="num">${fmt(tt)}</td></tr></tbody></table>`;
+  aoa.push(['Total', '', ''].concat(cols.map(() => '')).concat([r3(tt), '']));
+  openModal('💰 Saldos de embarques contabilizados', h, xlsDef('Saldos contabilizados', aoa));
 }
 const CONS_MATCH = {'DYC SAI': ['sai'], 'PC VALP': ['columbo','valpara'], 'CORONEL': ['coronel'], 'BOD. NACIONAL': ['bodega','nacional']};
 function renderAlert(){
@@ -4012,8 +4062,7 @@ function renderPlan(){
   renderDem();
   renderTrans();
   renderLlegadas();
-  render0782();
-  renderFmt0782();
+  renderFmt078();
 }
 // Cuadro: UT con llegada programada a destino al dia siguiente (FH_LLE_DES_PROG de la OT)
 function renderLlegadas(){
@@ -4220,11 +4269,6 @@ function buildExport(){
     if (fa.length > 1) out['Falta produccion'] = fa;
     const ry = readyAoa();
     if (ry.length > 1) out['Ready vs corte'] = ry;
-    if (DET.saldos && DET.saldos.length){
-      const colsU = UBIC_ORDEN.filter(u => DET.saldos.some(s => (s.u[u] || 0) > 0));
-      out['Saldos contabilizados'] = [['Semana (mar-lun)','Nave','Consolidador'].concat(colsU).concat(['Total t','Pedidos'])]
-        .concat(DET.saldos.map(s => [s.semLbl, s.nave, s.cons].concat(colsU.map(u => s.u[u] ? r3(s.u[u]) : '')).concat([s.tot, s.peds.join(', ')])));
-    }
   }
   if (DET && DET.alert && DET.alert.length){
     const CONS_LBL = ['DYC SAI','PC VALP','CORONEL','BOD. NACIONAL'];
@@ -4332,6 +4376,8 @@ function buildExport(){
     const af = aoaFmt0782();
     if (af.length > 1) out['UT formato 0782'] = af;
   }
+  const d78 = fmt078Data();
+  if (d78 && Object.keys(d78).length) out['UT formato 078'] = fmtAoa(d78);
   return out;
 }
 async function saveFile(name, data){
@@ -4385,13 +4431,14 @@ function addSheetTable(wb, name, aoa, ti){
 // Hojas que corresponden a cada pestaña (para la descarga por pestaña)
 const HOJAS_TAB = {
   resumen: n => ['Resumen stock grupos','Stock por año','Saldos por centro','Naves urgentes','Ready vs corte','Pila Rollo 050'].includes(n),
-  carga: n => ['Resumen gestionada','Resumen no gestionada','Gestionada','No gestionada','Falta produccion','Saldos contabilizados'].includes(n),
+  carga: n => ['Resumen gestionada','Resumen no gestionada','Gestionada','No gestionada','Falta produccion'].includes(n),
   prio: n => ['Prioridades','Naves urgentes','Prioridades 050','Pallets siames'].includes(n),
   riesgo: n => n === 'Cargas en riesgo',
   stock: n => ['Stock 073','Stock por año','Carga antigua','Semielaborado SEMI','Stock P09'].includes(n) || n.startsWith('Antiguedad'),
   sim: n => ['Simulador','Historico 073'].includes(n),
   cie: n => ['Cierres resumen','Cierres detalle','Saldos por centro'].includes(n),
-  plan: n => ['Planificacion','Transporte','Despachos 078','Demanda','Despachos 0782','UT formato 0782'].includes(n)
+  plan: n => ['Planificacion','Transporte','Despachos 078','Demanda','UT formato 078'].includes(n),
+  despacho: n => ['UT formato 0782','Despachos 0782'].includes(n)
 };
 async function exportExcel(todo){
   const secs = buildExport();
@@ -4534,12 +4581,6 @@ function exportPDF(){
                 ['Carga no gestionada — resumen por consolidador y país', resumenN()]];
     const fPdf = faltaAoa();
     if (fPdf.length > 1) sections.push(['Embarques gestionados con falta de producción (por fecha de corte)', fPdf]);
-    if (DET.saldos && DET.saldos.length){
-      const colsU = UBIC_ORDEN.filter(u => DET.saldos.some(s => (s.u[u] || 0) > 0));
-      sections.push(['Saldos de embarques contabilizados (semana martes a lunes por zarpe real, n° −1)',
-        [['Semana','Nave','Consolidador'].concat(colsU).concat(['Total t'])]
-          .concat(DET.saldos.map(s => [s.semLbl, s.nave, s.cons].concat(colsU.map(u => s.u[u] ? Math.round(s.u[u] * 10) / 10 : '')).concat([Math.round(s.tot * 10) / 10])))]);
-    }
     fname = 'carga'; titulo = 'Carga marítima con stock en planta';
   } else if (MAIN === 'prio'){
     sections = [];
@@ -4560,6 +4601,11 @@ function exportPDF(){
     if (rg.length <= 1) return toast('Sin embarques con corte en la semana pasada, actual o próxima');
     sections = [['Cargas en riesgo (corte documental: semana pasada, actual y próxima · riesgo = stock fuera del consolidador solicitado o 1821)', rg]];
     fname = 'cargas_riesgo'; titulo = 'Cargas en riesgo de caerse';
+  } else if (MAIN === 'despacho'){
+    if (!Object.keys(HIST0782.dias).length) return toast('Sube el 0782 primero');
+    sections = [['UT despachadas por formato — Pila / Rollo (historial 0782, UT = t ÷ ' + CFG.tDesp + ')', aoaFmt0782()],
+      ['Despachado días anteriores (0782) → embarques pendientes', aoa0782()]];
+    fname = 'despacho_0782'; titulo = 'Despacho días anteriores (0782)';
   } else if (MAIN === 'desp'){
     if (!SAP) return toast('Sube la 078 primero');
     sections = [['Despachos por centro (UT = t ÷ ' + CFG.tDesp + ')', despAoa()]];
@@ -4634,6 +4680,8 @@ function exportPDF(){
     }
     if (TRANS) sections.push(['Programa transporte (zona 1, 1 OT = 1 UT)', transAoa()]);
     if (SAP) sections.push(['Despachos 078 por centro', despAoa()]);
+    const d78p = fmt078Data();
+    if (d78p && Object.keys(d78p).length) sections.push(['UT despachadas hoy por formato — Pila / Rollo (078)', fmtAoa(d78p)]);
     fname = 'planificacion'; titulo = 'Planificación por planta';
   }
   const {jsPDF} = window.jspdf;
