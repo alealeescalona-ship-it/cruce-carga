@@ -426,7 +426,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     </div></div>
     <div class="tblbox"><div id="tblRiesgo"></div></div>
     <div class="secttl">🔀 Carga compartida (050)</div>
-    <p class="note">Pedidos del 050 con Centro Destino <b>1890, 1807, 1808, 1803, 1826, 1829 o 1893</b> que tienen stock en <b>otro centro</b> que no es su destino (sin contar las plantas 1801 y 1802). Agrupado por centro destino → nave; <b>clic</b> en un destino lo achica.</p>
+    <p class="note">Pedidos del 050 con Centro Destino <b>1890, 1807, 1808, 1803, 1826, 1829 o 1893</b> que tienen stock en <b>otro de esos mismos centros</b> distinto a su destino (no se cuentan 1801, 1802 ni 1821). Agrupado por centro destino → nave; <b>clic</b> en un destino lo achica.</p>
     <div class="ctrl"><div class="filters">
       <span class="prog" id="compRes" style="font-size:12px"></span>
       <button class="btn spacer" onclick="compExcel()">📗 Descargar Excel</button>
@@ -3003,7 +3003,7 @@ function compData(){
   const out = [];
   E050.rows.forEach(r => {
     if (!COMP_DEST.includes(r.consCod)) return;
-    const otros = Object.keys(r.ce || {}).filter(c => c !== r.consCod && c !== '1801' && c !== '1802' && r.ce[c] > 0.0005);
+    const otros = Object.keys(r.ce || {}).filter(c => c !== r.consCod && COMP_DEST.includes(c) && r.ce[c] > 0.0005);
     if (!otros.length) return;
     let to = 0, uo = 0;
     otros.forEach(c => { to = r3(to + r.ce[c]); uo += (r.ceu && r.ceu[c]) || 0; });
