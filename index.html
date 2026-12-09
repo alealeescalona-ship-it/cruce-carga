@@ -143,6 +143,14 @@ tr.det.done td{color:var(--done)}
 tr.det.done td .strike{text-decoration:line-through}
 tr.grp td{background:var(--chip);font-weight:600;cursor:pointer;user-select:none;border-bottom:1px solid var(--line)}
 tr.grp:hover td{background:#e6ecf2}
+/* niveles de agrupacion con colores distintos: semana (verde oscuro) > consolidador (verde claro) > nave (gris) */
+tr.grp.lv1 td{background:#0f5132;color:#fff;border-bottom:1px solid #0b3d26}
+tr.grp.lv1 td .cnt{color:#cfe9dc} tr.grp.lv1 .caret{color:#9be3c0}
+tr.grp.lv1:hover td{background:#13603c}
+tr.grp.lv2 td{background:#dff0e8;color:#0b5c40}
+tr.grp.lv2:hover td{background:#cfe8dc}
+tr.grp.lv3 td{background:#f1f5f9;font-weight:600}
+tr.grp.lv3:hover td{background:#e6ecf2}
 tr.grp .cnt{color:var(--muted);font-weight:500;font-size:11.5px}
 tr.grp .caret{display:inline-block;width:15px;color:var(--brand);font-size:11px;transition:transform .15s}
 @media (prefers-reduced-motion: reduce){ tr.grp .caret{transition:none} .tab,.subtab,.btn{transition:none} }
@@ -417,6 +425,13 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <span class="prog" id="rgoResumen" style="margin-left:auto;font-size:12px"></span>
     </div></div>
     <div class="tblbox"><div id="tblRiesgo"></div></div>
+    <div class="secttl">🔀 Carga compartida (050)</div>
+    <p class="note">Pedidos del 050 con Centro Destino <b>1890, 1807, 1808, 1803, 1826, 1829 o 1893</b> que tienen stock en <b>otro centro</b> que no es su destino (sin contar las plantas 1801 y 1802). Agrupado por centro destino → nave; <b>clic</b> en un destino lo achica.</p>
+    <div class="ctrl"><div class="filters">
+      <span class="prog" id="compRes" style="font-size:12px"></span>
+      <button class="btn spacer" onclick="compExcel()">📗 Descargar Excel</button>
+    </div></div>
+    <div class="tblbox"><div id="tblComp"></div></div>
   </section>
 
   <!-- ============ TAB STOCK 073 ============ -->
@@ -2779,6 +2794,7 @@ function riesgoData(base){
       const gk = trK ? 'T' + trK : 'N' + r.nave + '||' + fcd;
       const g = grupos[gk] || (grupos[gk] = {gk, ntr: trK, nave: r.nave, fcd, paisd: '', clis: [], ents: {}, ge: 0, keys: [], tc: 0, cuD: 0, tcK: {}, fuente: '050', naveDatos: ''});
       if (fcd < g.fcd) g.fcd = fcd;
+      if (r.fdest && (!g.fdest || r.fdest < g.fdest)) g.fdest = r.fdest;
       if (inf.fcd) g.fuente = 'datos';
       if (inf.naveDatos && !g.naveDatos) g.naveDatos = inf.naveDatos;
       if (r.cli && !g.clis.includes(r.cli)) g.clis.push(r.cli);
@@ -2860,7 +2876,10 @@ function riesgoData(base){
       seguro, fuera, uniSeg: uniOk ? Math.round(uniSeg) : null, fal, falU, tpc, contAf, con050: g.keys.length - sin050, itemsDet, yaPaso,
       sinCont: !(g.cont > 0), semKey: sw.key, semLbl: sw.lbl, semTag});
   });
-  list.sort((a, b) => a.semKey.localeCompare(b.semKey) || a.consNom.localeCompare(b.consNom) || a.nave.localeCompare(b.nave) || a.fcd.localeCompare(b.fcd));
+  // Stk Maximo: con corte de Datos = corte - 2; con corte estimado del 050 = fecha en destino + 3 (regla 050)
+  list.forEach(x => { x.stk = x.fuente === '050' && x.fdest ? stkMax050(x.fdest) : stkMax(x.fcd); });
+  // naves ordenadas por fecha (corte) dentro de cada semana y consolidador
+  list.sort((a, b) => a.semKey.localeCompare(b.semKey) || a.consNom.localeCompare(b.consNom) || a.fcd.localeCompare(b.fcd) || a.nave.localeCompare(b.nave));
   return list;
 }
 function rgoEstado(x){
@@ -2869,10 +2888,10 @@ function rgoEstado(x){
   return x.con050 ? 'OK' : 'Sin 050';
 }
 function riesgoAoa(soloRiesgo, base){
-  const aoa = [['Semana','Consolidador solicitado','Nave','Transporte','Corte doc','Origen corte','Pais destino','Cliente','Cont solicitados','Ton entrega','Unid sol 050','Ton sol 050','Ya seguro t','Transito+Consolidado Datos t','Unid faltan','Ton faltan','Cont afectados','Estado']];
+  const aoa = [['Semana','Consolidador solicitado','Nave','Transporte','Corte doc','Stk Maximo','Origen corte','Pais destino','Cliente','Cont solicitados','Ton entrega','Unid sol 050','Ton sol 050','Ya seguro t','Transito+Consolidado Datos t','Unid faltan','Ton faltan','Cont afectados','Estado']];
   riesgoData(base).forEach(x => {
     if (soloRiesgo && x.fal <= 0.0005) return;
-    aoa.push([x.semLbl + ' (' + x.semTag + ')', x.consNom, x.nave, x.ntr, x.fcd, x.fuente === 'datos' ? 'Datos' : '050 (destino + 2)', x.paisd, x.clis.join(' / '), x.sinCont ? '' : x.cont, x.enDatos ? r3(x.ge) : '', x.uniSol, r3(x.tonSol), r3(x.seguro), r3(x.tc || 0), x.falU === null ? '' : x.falU, r3(x.fal), x.sinCont ? '' : x.contAf, rgoEstado(x)]);
+    aoa.push([x.semLbl + ' (' + x.semTag + ')', x.consNom, x.nave, x.ntr, x.fcd, x.stk, x.fuente === 'datos' ? 'Datos' : '050 (destino + 2)', x.paisd, x.clis.join(' / '), x.sinCont ? '' : x.cont, x.enDatos ? r3(x.ge) : '', x.uniSol, r3(x.tonSol), r3(x.seguro), r3(x.tc || 0), x.falU === null ? '' : x.falU, r3(x.fal), x.sinCont ? '' : x.contAf, rgoEstado(x)]);
   });
   return aoa;
 }
@@ -2913,6 +2932,7 @@ function renderRiesgo(){
     const marca050 = x.fuente === '050' ? `<span class="cli" style="font-size:10px" title="Corte estimado con el 050: fecha en destino + 2${x.naveDatos ? ' (en Datos va en ' + esc(x.naveDatos) + ')' : ''}"> 050</span>` : '';
     let r = `<tr class="det" style="cursor:pointer" title="Doble clic: ver dónde está el stock de este embarque" ondblclick="riesgoModal(this.dataset.k)" data-k="${esc(x.gk)}">` +
       `<td class="mono" style="padding-left:74px">${esc(x.ntr) || '—'}</td><td><span class="${pc} mono"><b>${fdate(x.fcd)}</b>${lblD}</span>${marca050}</td>` +
+      `<td>${(() => { const up = urgPill(urgency(x.stk)); return `<span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span>`; })()}</td>` +
       `<td>${esc(x.paisd) || '—'}</td><td>${esc(x.clis[0] || '')}${x.clis.length > 1 ? ' <span class="cli">+' + (x.clis.length - 1) + '</span>' : ''}</td>` +
       `<td class="num">${x.cont || '—'}</td><td class="num">${x.enDatos ? fmt(x.ge) : '—'}</td>`;
     if (x.con050){
@@ -2935,7 +2955,7 @@ function renderRiesgo(){
   const celdas = s => `<td class="num"><b>${s.cont || '—'}</b></td><td class="num"><b>${fmt(s.ge)}</b></td><td class="num"><b>${s.uni ? nf0.format(s.uni) : '—'}</b></td><td class="num"><b>${fmt(s.sol)}</b></td>` +
     `<td class="num">${s.falUna && !s.falU ? '—' : (s.falU ? '<span class="neg"><b>' + nf0.format(s.falU) + '</b></span>' : '—')}</td>` +
     `<td class="num">${s.fal > 0.0005 ? '<span class="neg"><b>' + fmt(s.fal) + '</b></span>' : '—'}</td><td class="num"><b>${s.af || '—'}</b></td>`;
-  let h = '<table><thead><tr><th>Semana / Consolidador / Nave / Transporte</th><th>Corte doc.</th><th>País destino</th><th>Cliente</th><th class="num">Cont. sol.</th><th class="num">Ton entrega</th><th class="num">Unid. sol. 050</th><th class="num">Ton sol. 050</th><th class="num">Unid. faltan</th><th class="num">Ton faltan</th><th class="num">Cont. afect.</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Semana / Consolidador / Nave / Transporte</th><th>Corte doc.</th><th>Stk Máximo</th><th>País destino</th><th>Cliente</th><th class="num">Cont. sol.</th><th class="num">Ton entrega</th><th class="num">Unid. sol. 050</th><th class="num">Ton sol. 050</th><th class="num">Unid. faltan</th><th class="num">Ton faltan</th><th class="num">Cont. afect.</th></tr></thead><tbody>';
   const semanas = [];
   list.forEach(x => {
     let w = semanas.find(s => s.k === x.semKey);
@@ -2951,27 +2971,97 @@ function renderRiesgo(){
     const sw = sub(todasW);
     const abierto = !RGOS_CERR.has(w.k);
     const tagPill = w.tag === 'semana actual' ? '<span class="pill ok">semana actual</span>' : (w.tag === 'semana pasada' ? '<span class="pill bad">semana pasada</span>' : '<span class="pill soon">próxima semana</span>');
-    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="rgoSemToggle('${esc(w.k)}')"><td colspan="4"><span class="caret">▾</span><b>${esc(w.lbl)}</b> ${tagPill} <span class="cnt">· ${w.cons.length} consolidadores · ${sw.n} transportes</span></td>${celdas(sw)}</tr>`;
+    h += `<tr class="grp lv1 ${abierto ? '' : 'closed'}" onclick="rgoSemToggle('${esc(w.k)}')"><td colspan="5"><span class="caret">▾</span><b>${esc(w.lbl)}</b> ${tagPill} <span class="cnt">· ${w.cons.length} consolidadores · ${sw.n} transportes</span></td>${celdas(sw)}</tr>`;
     if (!abierto) return;
     w.cons.forEach(cn => {
       const todasC = cn.naves.reduce((a, n) => a.concat(n.rows), []);
       const sc = sub(todasC);
       const ck = w.k + '||' + cn.nom;
       const cAb = !RGOC_CERR.has(ck);
-      h += `<tr class="grp ${cAb ? '' : 'closed'}" onclick="rgoConsToggle(this.dataset.ck)" data-ck="${esc(ck)}"><td colspan="4" style="padding-left:24px"><span class="caret">▾</span>⚓ <b>${esc(cn.nom)}</b> <span class="cnt">· ${cn.naves.length} ${cn.naves.length === 1 ? 'nave' : 'naves'} · ${sc.n} transportes</span></td>${celdas(sc)}</tr>`;
+      h += `<tr class="grp lv2 ${cAb ? '' : 'closed'}" onclick="rgoConsToggle(this.dataset.ck)" data-ck="${esc(ck)}"><td colspan="5" style="padding-left:24px"><span class="caret">▾</span>⚓ <b>${esc(cn.nom)}</b> <span class="cnt">· ${cn.naves.length} ${cn.naves.length === 1 ? 'nave' : 'naves'} · ${sc.n} transportes</span></td>${celdas(sc)}</tr>`;
       if (!cAb) return;
       cn.naves.forEach(nv => {
         const sn = sub(nv.rows);
         const nk = ck + '||' + nv.nave;
         const nAb = RGON_OPEN.has(nk);
-        h += `<tr class="grp ${nAb ? '' : 'closed'}" onclick="rgoNaveToggle(this.dataset.nk)" data-nk="${esc(nk)}" style="font-weight:600"><td colspan="4" style="padding-left:48px"><span class="caret">▾</span>🚢 <b>${esc(nv.nave) || 'Sin nave'}</b> <span class="cnt">· ${sn.n} ${sn.n === 1 ? 'transporte' : 'transportes'}</span></td>${celdas(sn)}</tr>`;
+        const fcdN = nv.rows.map(x => x.fcd).sort()[0], stkN = nv.rows.map(x => x.stk).filter(Boolean).sort()[0];
+        const upN = urgPill(urgency(stkN));
+        h += `<tr class="grp lv3 ${nAb ? '' : 'closed'}" onclick="rgoNaveToggle(this.dataset.nk)" data-nk="${esc(nk)}" title="Total de la nave"><td style="padding-left:48px"><span class="caret">▾</span>🚢 <b>${esc(nv.nave) || 'Sin nave'}</b> <span class="cnt">· ${sn.n} ${sn.n === 1 ? 'transporte' : 'transportes'}</span></td>` +
+          `<td class="mono"><b>${fdate(fcdN)}</b></td><td><span class="${upN.cls} mono"><b>${fdate(stkN)}</b>${upN.mark}</span></td><td colspan="2" class="cli">total nave</td>${celdas(sn)}</tr>`;
         if (nAb) nv.rows.forEach(x => h += fila(x));
       });
     });
   });
   const st = sub(list);
-  h += `<tr class="tot"><td colspan="4">Total (${list.length} transportes)</td>${celdas(st)}</tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="5">Total (${list.length} transportes)</td>${celdas(st)}</tr></tbody></table>`;
   el.innerHTML = h;
+}
+// ================== CARGA COMPARTIDA (050): stock en un centro distinto al destino (sin 1801/1802) ==================
+const COMP_DEST = ['1890', '1807', '1808', '1803', '1826', '1829', '1893'];
+function compData(){
+  if (!E050 || !E050.rows.length || E050.rows[0].ce === undefined) return null;
+  const out = [];
+  E050.rows.forEach(r => {
+    if (!COMP_DEST.includes(r.consCod)) return;
+    const otros = Object.keys(r.ce || {}).filter(c => c !== r.consCod && c !== '1801' && c !== '1802' && r.ce[c] > 0.0005);
+    if (!otros.length) return;
+    let to = 0, uo = 0;
+    otros.forEach(c => { to = r3(to + r.ce[c]); uo += (r.ceu && r.ceu[c]) || 0; });
+    out.push({dest: RIESGO_NOM[r.consCod] || r.consCod, destCod: r.consCod, nave: r.nave, ntr: String(r.ntr || '').replace(/^0+/, ''), fdest: r.fdest,
+      ped: r.ped, cli: r.cli, tSol: r3(r.sol || 0), tDest: r3((r.ce || {})[r.consCod] || 0), tOtro: to, uOtro: uo,
+      otros: otros.map(c => [c, r.ce[c], (r.ceu && r.ceu[c]) || 0])});
+  });
+  out.sort((a, b) => a.dest.localeCompare(b.dest) || (a.fdest || '').localeCompare(b.fdest || '') || a.nave.localeCompare(b.nave) || a.ped.localeCompare(b.ped));
+  return out;
+}
+const COMP_CERR = new Set();
+function compToggle(d){ if (COMP_CERR.has(d)) COMP_CERR.delete(d); else COMP_CERR.add(d); renderComp(); }
+function renderComp(){
+  const el = $('tblComp'), res = $('compRes');
+  if (!el) return;
+  res.textContent = '';
+  const data = compData();
+  if (!data){ el.innerHTML = '<div class="empty">Sube el <b>050</b> de hoy para ver la carga compartida.</div>'; return; }
+  if (!data.length){ el.innerHTML = '<div class="empty">Ningún pedido tiene stock fuera de su centro destino ✅</div>'; return; }
+  const sumU = rows => { const v = new Set(); let u = 0, t = 0; rows.forEach(x => { if (v.has(x.ped)) return; v.add(x.ped); u += x.uOtro; t = r3(t + x.tOtro); }); return [u, t, v.size]; };
+  const [tu, tt, np] = sumU(data);
+  res.innerHTML = `${np} pedidos con carga en otro centro · <b>${fmt(tt)} t</b> fuera del destino <span style="color:var(--muted)">(un pedido en varias naves se suma una sola vez)</span>`;
+  const nomC = c => (RIESGO_NOM[c] || c);
+  let h = '<table><thead><tr><th>Destino / Nave</th><th>Transporte</th><th>Fecha en destino</th><th>Pedido/Pos</th><th>Cliente</th><th class="num">Ton sol.</th><th class="num">Ton en destino</th><th>Dónde más está</th><th class="num">Unid. en otro centro</th><th class="num">Ton en otro centro</th></tr></thead><tbody>';
+  const grupos = [];
+  data.forEach(x => { let g = grupos.find(y => y.dest === x.dest); if (!g){ g = {dest: x.dest, rows: []}; grupos.push(g); } g.rows.push(x); });
+  grupos.forEach(g => {
+    const [gu, gt] = sumU(g.rows);
+    const naves = new Set(g.rows.map(x => x.nave)).size;
+    const ab = !COMP_CERR.has(g.dest);
+    h += `<tr class="grp lv2 ${ab ? '' : 'closed'}" onclick="compToggle(this.dataset.d)" data-d="${esc(g.dest)}"><td colspan="8"><span class="caret">▾</span>⚓ <b>${esc(g.dest)}</b> <span class="cnt">· ${naves} ${naves === 1 ? 'nave' : 'naves'} · ${g.rows.length} pedidos</span></td><td class="num"><b>${nf0.format(gu)}</b></td><td class="num"><b class="neg">${fmt(gt)}</b></td></tr>`;
+    let navAct = null;
+    if (ab) g.rows.forEach(x => {
+      if (x.nave + '|' + x.fdest !== navAct){
+        navAct = x.nave + '|' + x.fdest;
+        const nr = g.rows.filter(y => y.nave === x.nave && y.fdest === x.fdest), [nu, nt] = sumU(nr);
+        h += `<tr class="grp lv3"><td colspan="2" style="padding-left:30px">🚢 <b>${esc(x.nave) || '—'}</b> <span class="cnt">· ${nr.length} pedidos</span></td><td class="mono">${fdate(x.fdest)}</td><td colspan="5" class="cli">total nave</td><td class="num">${nf0.format(nu)}</td><td class="num"><b>${fmt(nt)}</b></td></tr>`;
+      }
+      h += `<tr class="det"><td></td><td class="mono">${esc(x.ntr) || '—'}</td><td class="mono">${fdate(x.fdest)}</td><td class="mono">${esc(x.ped)}</td><td>${esc(x.cli)}</td>` +
+        `<td class="num">${fmt(x.tSol)}</td><td class="num">${x.tDest > 0.0005 ? fmt(x.tDest) : '—'}</td><td>${x.otros.map(([c, t]) => `<span class="pill">${esc(nomC(c))} ${fmt(t)}</span>`).join(' ')}</td>` +
+        `<td class="num">${x.uOtro ? nf0.format(x.uOtro) : '—'}</td><td class="num"><b class="neg">${fmt(x.tOtro)}</b></td></tr>`;
+    });
+  });
+  h += `<tr class="tot"><td colspan="8">Total (${np} pedidos)</td><td class="num">${nf0.format(tu)}</td><td class="num">${fmt(tt)}</td></tr></tbody></table>`;
+  el.innerHTML = h;
+}
+function compAoa(){
+  const aoa = [['Centro destino','Nave','Transporte','Fecha en destino','Pedido/Pos','Cliente','Ton sol','Ton en destino','Otros centros','Unid en otro centro','Ton en otro centro']];
+  (compData() || []).forEach(x => aoa.push([x.destCod + ' ' + x.dest, x.nave, x.ntr, x.fdest, x.ped, x.cli, x.tSol, x.tDest,
+    x.otros.map(([c, t, u]) => c + ': ' + r3(t) + ' t / ' + u + ' u').join(' · '), x.uOtro, x.tOtro]));
+  return aoa;
+}
+async function compExcel(){
+  const aoa = compAoa();
+  if (aoa.length <= 1) return toast('No hay carga compartida para descargar');
+  const wb = new ExcelJS.Workbook();
+  addSheetTable(wb, 'Carga compartida 050', aoa, 98);
+  saveFile('carga_compartida_' + dateToISO(new Date()) + '.xlsx', await wb.xlsx.writeBuffer());
 }
 const RGOS_CERR = new Set();
 const RGOC_CERR = new Set();
@@ -3073,7 +3163,7 @@ function setMain(m){
   if (m === 'resumen') renderResumen();
   if (m === 'carga' && DET){ renderFaltaCarga(); if (TAB === 'A'){ setTab('A'); } else { refreshSelects(); render(); } }
   if (m === 'prio'){ renderPrio(); renderPrio050(); renderPend050(); }
-  if (m === 'riesgo') renderRiesgo();
+  if (m === 'riesgo'){ renderRiesgo(); renderComp(); }
   if (m === 'despacho'){ renderFmt0782(); render0782(); }
   if (m === 'stock') renderStock();
   if (m === 'sim') renderSim();
@@ -4693,6 +4783,8 @@ function buildExport(){
     if (E050.rows.length && E050.rows[0].ce !== undefined){
       const rg5 = riesgoAoa(false, '050');
       if (rg5.length > 1) out['Cargas en riesgo 050'] = rg5;
+      const cpa = compAoa();
+      if (cpa.length > 1) out['Carga compartida 050'] = cpa;
     }
     const sia2 = siamesData();
     if (sia2.length) out['Pallets siames'] = [['Pedido','Cliente','Tipo pallet','Consolidador','Nave','Items','Maule t','Valdivia t']]
@@ -4793,7 +4885,7 @@ const HOJAS_TAB = {
   resumen: n => ['Resumen stock grupos','Stock por año','Saldos por centro','Naves urgentes','Ready vs corte','Pila Rollo 050'].includes(n),
   carga: n => ['Resumen gestionada','Resumen no gestionada','Gestionada','No gestionada','Falta produccion'].includes(n),
   prio: n => ['Prioridades','Naves urgentes','Prioridades 050','Pendiente 050','Pallets siames'].includes(n),
-  riesgo: n => n === 'Cargas en riesgo' || n === 'Cargas en riesgo 050',
+  riesgo: n => n === 'Cargas en riesgo' || n === 'Cargas en riesgo 050' || n === 'Carga compartida 050',
   stock: n => ['Stock 073','Stock por año','Carga antigua','Semielaborado SEMI','Stock P09'].includes(n) || n.startsWith('Antiguedad'),
   sim: n => ['Simulador','Historico 073'].includes(n),
   cie: n => ['Cierres resumen','Cierres detalle','Saldos por centro'].includes(n),
