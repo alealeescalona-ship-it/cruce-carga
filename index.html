@@ -40,7 +40,10 @@ body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:110px;point
 .belln{position:absolute;top:-4px;right:-6px;background:#dc2626;color:#fff;font-size:9.5px;font-weight:700;border-radius:999px;padding:1px 5px;min-width:16px;text-align:center}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:11.5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--glow)}
 /* ===== Layout con menu lateral ===== */
-.app{display:grid;grid-template-columns:224px minmax(0,1fr);max-width:1540px;margin:0 auto;align-items:start}
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);max-width:none;margin:0 auto;align-items:start}
+#sec_riesgo th{white-space:normal;padding:8px 7px;vertical-align:bottom}
+#sec_riesgo td{padding:6px 7px;font-size:12px}
+#sec_riesgo table{min-width:0}
 .sidebar{position:sticky;top:48px;height:calc(100vh - 48px);display:flex;flex-direction:column;padding:14px 10px 10px;border-right:1px solid var(--line);background:linear-gradient(180deg,#fbfdfc,#eef5f1)}
 .opbanner{border-radius:10px;padding:8px 12px;font-size:12.5px;margin-top:10px}
 .opbanner.bien{background:var(--ok-bg);color:var(--ok-ink)}
@@ -3026,6 +3029,7 @@ function renderComp(){
   const sumU = rows => { const v = new Set(); let u = 0, t = 0; rows.forEach(x => { if (v.has(x.ped)) return; v.add(x.ped); u += x.uOtro; t = r3(t + x.tOtro); }); return [u, t, v.size]; };
   const [tu, tt, np] = sumU(data);
   res.innerHTML = `${np} pedidos con carga en otro centro · <b>${fmt(tt)} t</b> fuera del destino <span style="color:var(--muted)">(un pedido en varias naves se suma una sola vez)</span>`;
+  COMP_EMBS = [];
   let h = '<table><thead><tr><th>Destino / Nave</th><th>Transporte</th><th>Fecha en destino</th><th>Pedidos</th><th>Cliente</th><th class="num">Ton sol.</th><th class="num">Ton en destino</th><th>Dónde está</th><th class="num">Unid. en otro centro</th><th class="num">Ton en otro centro</th></tr></thead><tbody>';
   const grupos = [];
   data.forEach(x => { let g = grupos.find(y => y.dest === x.dest); if (!g){ g = {dest: x.dest, rows: []}; grupos.push(g); } g.rows.push(x); });
@@ -3042,9 +3046,10 @@ function renderComp(){
         const ne = embs.filter(y => y.nave === e.nave && y.fdest === e.fdest), [nu, nt] = sumU(g.rows.filter(y => y.nave === e.nave && y.fdest === e.fdest));
         h += `<tr class="grp lv3"><td colspan="2" style="padding-left:30px">🚢 <b>${esc(e.nave) || '—'}</b> <span class="cnt">· ${ne.length} ${ne.length === 1 ? 'embarque' : 'embarques'}</span></td><td class="mono">${fdate(e.fdest)}</td><td colspan="5" class="cli">total nave</td><td class="num">${nf0.format(nu)}</td><td class="num"><b>${fmt(nt)}</b></td></tr>`;
       }
-      h += `<tr class="det"><td></td><td class="mono">${esc(e.ntr) || '—'}</td><td class="mono">${fdate(e.fdest)}</td><td class="mono" style="white-space:normal">${esc(e.pedTxt)}</td><td>${esc(e.clis.join(' · '))}</td>` +
+      h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos con su posición" ondblclick="compModal(${COMP_EMBS.length})"><td></td><td class="mono">${esc(e.ntr) || '—'}</td><td class="mono">${fdate(e.fdest)}</td><td class="mono" style="white-space:normal">${esc(e.pedTxt)}</td><td>${esc(e.clis.join(' · '))}</td>` +
         `<td class="num">${fmt(e.tSol)}</td><td class="num">${e.tDest > 0.0005 ? fmt(e.tDest) : '—'}</td><td>${e.centros.map(c => `<span class="pill">${esc(RIESGO_NOM[c] || c)}</span>`).join(' ')}</td>` +
         `<td class="num">${e.uOtro ? nf0.format(e.uOtro) : '—'}</td><td class="num"><b class="neg">${fmt(e.tOtro)}</b></td></tr>`;
+      COMP_EMBS.push(e);
     });
   });
   h += `<tr class="tot"><td colspan="8">Total (${np} pedidos)</td><td class="num">${nf0.format(tu)}</td><td class="num">${fmt(tt)}</td></tr></tbody></table>`;
@@ -3059,14 +3064,30 @@ function compEmb(rows){
     if (!e){ e = map[k] = {dest: x.dest, destCod: x.destCod, nave: x.nave, fdest: x.fdest, ntr: x.ntr, peds: {}, clis: [], centros: [], tSol: 0, tDest: 0, uOtro: 0, tOtro: 0}; out.push(e); }
     const [pb, pp] = String(x.ped).split('/');
     (e.peds[pb] = e.peds[pb] || []).push(pp || '');
+    (e.rows = e.rows || []).push(x);
     if (x.cli && !e.clis.includes(x.cli)) e.clis.push(x.cli);
     x.otros.forEach(([c]) => { if (!e.centros.includes(c)) e.centros.push(c); });
     e.tSol = r3(e.tSol + x.tSol); e.tDest = r3(e.tDest + x.tDest); e.uOtro += x.uOtro; e.tOtro = r3(e.tOtro + x.tOtro);
   });
   out.forEach(e => {
-    e.pedTxt = Object.keys(e.peds).map(p => { const ps = e.peds[p].filter(Boolean); return ps.length ? p + ' (pos ' + ps.join(', ') + ')' : p; }).join(' · ');
+    e.pedTxt = Object.keys(e.peds).join(' · ');
   });
   return out;
+}
+let COMP_EMBS = [];
+function compModal(i){
+  const e = COMP_EMBS[i]; if (!e) return;
+  let h = `<p class="note" style="padding:10px 12px 0">Transporte <b>${esc(e.ntr) || '—'}</b> · ${esc(e.nave)} · destino <b>${esc(e.dest)}</b> · fecha en destino ${fdate(e.fdest)}</p>`;
+  h += '<table><thead><tr><th>Pedido</th><th>Pos.</th><th>Cliente</th><th class="num">Ton sol.</th><th class="num">Ton en destino</th><th>Dónde está</th><th class="num">Unid. en otro centro</th><th class="num">Ton en otro centro</th></tr></thead><tbody>';
+  const aoa = [['Pedido','Pos','Cliente','Ton sol','Ton en destino','Donde esta','Unid en otro centro','Ton en otro centro']];
+  e.rows.forEach(x => {
+    const [pb, pp] = String(x.ped).split('/');
+    const donde = x.otros.map(([c]) => RIESGO_NOM[c] || c).join(' · ');
+    h += `<tr class="det"><td class="mono">${esc(pb)}</td><td class="mono">${esc(pp || '')}</td><td>${esc(x.cli)}</td><td class="num">${fmt(x.tSol)}</td><td class="num">${x.tDest > 0.0005 ? fmt(x.tDest) : '—'}</td><td>${esc(donde)}</td><td class="num">${x.uOtro ? nf0.format(x.uOtro) : '—'}</td><td class="num"><b class="neg">${fmt(x.tOtro)}</b></td></tr>`;
+    aoa.push([pb, pp || '', x.cli, x.tSol, x.tDest, donde, x.uOtro, x.tOtro]);
+  });
+  h += `<tr class="tot"><td colspan="3">Total embarque</td><td class="num">${fmt(e.tSol)}</td><td class="num">${fmt(e.tDest)}</td><td></td><td class="num">${nf0.format(e.uOtro)}</td><td class="num">${fmt(e.tOtro)}</td></tr></tbody></table>`;
+  openModal('🔀 Carga compartida · ' + (e.nave || '') + ' · ' + (e.ntr || ''), h, xlsDef('Carga compartida ' + (e.ntr || ''), aoa));
 }
 function compAoa(){
   const aoa = [['Centro destino','Nave','Transporte','Fecha en destino','Pedidos','Cliente','Ton sol','Ton en destino','Donde esta','Unid en otro centro','Ton en otro centro']];
@@ -4167,67 +4188,103 @@ function aggPed(rows){
   });
   return Object.values(map);
 }
-// ================== NO GESTIONADA 073: stock 002 marítimo/internacional sin embarque (sin HSM ni SEMI redirigido) ==================
+// ================== NO GESTIONADA 073: stock 002 marítimo sin embarque (sin nacional, internacional, HSM ni SEMI redirigido) ==================
+// Consolidador para el 073 con la lógica de Datos: pedido en Datos → mismo cliente en Datos → país (aprendido de pedidos que calzan)
+function consIdx073(){
+  const byPed = {}, byCli = {}, byPais = {};
+  const suma = (m, k, c) => { if (!k || !c) return; const o = m[k] || (m[k] = {}); o[c] = (o[c] || 0) + 1; };
+  const top = o => o ? Object.keys(o).sort((a, b) => o[b] - o[a])[0] : '';
+  ((DET && DET.rows) || []).forEach(r => { if (r.cons){ byPed[r.ped] = r.cons; suma(byCli, norm(r.cli), r.cons); } });
+  ((STK && STK.rows) || []).forEach(r => { if (byPed[r.ped]) suma(byPais, r.pais, byPed[r.ped]); });
+  return r => {
+    if (byPed[r.ped]) return [byPed[r.ped], 'pedido'];
+    const c1 = top(byCli[norm(r.cli)]) || top(byCli[norm(r.dest)]);
+    if (c1) return [c1, 'cliente'];
+    const c2 = top(byPais[r.pais]);
+    if (c2) return [c2, 'país'];
+    return ['Sin consolidador', ''];
+  };
+}
+const NG73_SRC = {pedido: 'Consolidador del pedido en Datos', cliente: 'Pedido no está en Datos: consolidador habitual del cliente', 'país': 'Pedido y cliente no están en Datos: consolidador habitual del país', '': 'No hay referencia en Datos'};
 function ng073Data(){
   if (!STK || !STK.rows) return null;
-  const map = {};
+  const map = {}, consDe = consIdx073();
   STK.rows.forEach(r => {
     if (r.alm !== '002' && r.alm !== '2') return;
     if (esSemi(r) || r.transp || r.nave || r.bk) return;
     if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) return;
-    const {g} = stkGrupo(r);
-    if (g !== 'MAR' && g !== 'INT') return;
+    if (stkGrupo(r).g !== 'MAR') return;
     const est = (r.blq === 'C1' || r.blq === 'C2') ? 'BLOQ' : (r.ent && r.fent ? 'ENT' : 'SINE');
-    const k = r.pais + '|' + r.ped + '|' + est + '|' + (est === 'ENT' ? r.ent : '');
-    const o = map[k] || (map[k] = {pais: r.pais, ped: r.ped, cli: r.cli, dest: r.dest, est, blq: r.blq, ent: est === 'ENT' ? r.ent : '', fent: est === 'ENT' ? r.fent : '', ma: 0, va: 0, ot: 0, tot: 0});
+    const k = 'X:' + r.pais + '|' + r.ped + '|' + est + '|' + (est === 'ENT' ? r.ent : '');
+    if (!map[k]){
+      const [cons, csrc] = consDe(r);
+      map[k] = {k, cons, csrc, pais: r.pais, ped: r.ped, cli: r.cli, dest: r.dest, est, blq: r.blq, ent: est === 'ENT' ? r.ent : '', fent: est === 'ENT' ? r.fent : '', fms: [], ma: 0, va: 0, ot: 0, tot: 0};
+    }
+    const o = map[k];
+    const fm = r.fm === 'P' ? 'Pila' : (r.fm === 'R' ? 'Rollo' : '');
+    if (fm && !o.fms.includes(fm)) o.fms.push(fm);
     if (r.centro === '1801') o.ma = r3(o.ma + r.libre); else if (r.centro === '1802') o.va = r3(o.va + r.libre); else o.ot = r3(o.ot + r.libre);
     o.tot = r3(o.tot + r.libre);
   });
   const list = Object.values(map).filter(o => o.tot > 0.0005);
-  list.sort((a, b) => a.pais.localeCompare(b.pais) || (a.fent || '9999').localeCompare(b.fent || '9999') || a.ped.localeCompare(b.ped));
+  list.forEach(o => { o.fms.sort(); o.fmTxt = o.fms.join(' + ') || 'Sin formato'; });
+  const sc = c => c === 'Sin consolidador' ? 1 : 0;
+  list.sort((a, b) => sc(a.cons) - sc(b.cons) || a.cons.localeCompare(b.cons) || a.pais.localeCompare(b.pais) || (a.fent || '9999').localeCompare(b.fent || '9999') || a.ped.localeCompare(b.ped));
   return list;
 }
 const NG73_EST = {ENT: ['Con entrega', 'soon'], SINE: ['Sin entrega', ''], BLOQ: ['Bloqueado', 'bad']};
-const NG73_OPEN = new Set();
-function ng73Toggle(p){ if (NG73_OPEN.has(p)) NG73_OPEN.delete(p); else NG73_OPEN.add(p); renderNG073(); }
-function ng73All(){ const d = ng073Data() || []; const ps = [...new Set(d.map(x => x.pais))]; if (ps.every(p => NG73_OPEN.has(p))) NG73_OPEN.clear(); else ps.forEach(p => NG73_OPEN.add(p)); renderNG073(); }
+const NG73_CERR = new Set();
+function ng73Toggle(p){ if (NG73_CERR.has(p)) NG73_CERR.delete(p); else NG73_CERR.add(p); renderNG073(); }
+function ng73All(){ const ps = [...new Set((ng073Data() || []).map(x => x.cons))]; if (NG73_CERR.size) NG73_CERR.clear(); else ps.forEach(p => NG73_CERR.add(p)); renderNG073(); }
+function ng73Check(k){ if (CHECKS[k]) delete CHECKS[k]; else CHECKS[k] = 1; saveChecks(); renderNG073(); }
+function ng73CheckPais(p, on){ (ng073Data() || []).filter(x => x.cons === p).forEach(x => { if (on) CHECKS[x.k] = 1; else delete CHECKS[x.k]; }); saveChecks(); renderNG073(); }
+function ng73Reset(){
+  if (!confirm('¿Quitar todas las marcas ✓ de la No gestionada 073?')) return;
+  Object.keys(CHECKS).forEach(k => { if (k.startsWith('X:')) delete CHECKS[k]; });
+  saveChecks(); renderNG073();
+}
 function renderNG073(){
   const d = ng073Data();
   if (!d){ $('summary').innerHTML = ''; $('tbl').innerHTML = '<div class="empty">Sube el <b>073</b> para ver la carga no gestionada desde el stock.</div>'; return; }
   let ma = 0, va = 0, ot = 0, te = 0;
   d.forEach(x => { ma += x.ma; va += x.va; ot += x.ot; if (x.est === 'ENT') te += x.tot; });
-  const peds = new Set(d.map(x => x.ped)).size;
+  const peds = new Set(d.map(x => x.ped)).size, marc = d.filter(x => CHECKS[x.k]).length;
   $('summary').innerHTML = `<span>Pedidos: <b>${peds}</b></span><span>Maule: <b>${fmt(ma)} t</b></span><span>Valdivia: <b>${fmt(va)} t</b></span>` + (ot > 0.0005 ? `<span>Otros centros: <b>${fmt(ot)} t</b></span>` : '') +
-    `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">con entrega ${fmt(te)} t · sin HSM ni semielaborado redirigido · fuente: 073 ${esc(STK.file || '')}</span>` +
-    `<button class="btn" onclick="ng73All()">▾ Abrir / cerrar todo</button><button class="btn" onclick="ng073Excel()">📗 Excel</button>`;
+    `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">Marcados: <b>${marc}/${d.length}</b> · con entrega ${fmt(te)} t · solo marítimo, sin HSM ni semielaborado redirigido · consolidador según Datos (≈ = estimado por cliente o país) · 073 ${esc(STK.file || '')}</span>` +
+    `<button class="btn" onclick="ng73All()">${NG73_CERR.size ? '▾ Abrir todo' : '▸ Cerrar todo'}</button><button class="btn" onclick="ng73Reset()">Reiniciar ✓</button>` +
+    `<button class="btn" onclick="ng073Excel(true)"><b>⬇ Excel de marcados ✓</b></button><button class="btn" onclick="ng073Excel(false)">📗 Excel todo</button>`;
   if (!d.length){ $('tbl').innerHTML = '<div class="empty">Sin carga no gestionada en el 073 ✅</div>'; return; }
-  let h = '<table><thead><tr><th>País / Pedido</th><th>Cliente</th><th>Destinatario</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (ot > 0.0005 ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
-  const paises = [...new Set(d.map(x => x.pais))];
-  paises.forEach(p => {
-    const g = d.filter(x => x.pais === p);
+  const otC = ot > 0.0005;
+  let h = '<table><thead><tr><th>✓</th><th>País</th><th>Pedido</th><th>Cliente</th><th>Destinatario</th><th>Producto</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (otC ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
+  [...new Set(d.map(x => x.cons))].forEach(p => {
+    const g = d.filter(x => x.cons === p);
     let gm = 0, gv = 0, go = 0; g.forEach(x => { gm += x.ma; gv += x.va; go += x.ot; });
-    const ab = NG73_OPEN.has(p);
-    h += `<tr class="grp ${ab ? '' : 'closed'}" onclick="ng73Toggle(this.dataset.p)" data-p="${esc(p)}"><td colspan="6"><span class="caret">▾</span>${esc(p || 'Sin país')} <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${ot > 0.0005 ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
+    const ab = !NG73_CERR.has(p), todos = g.every(x => CHECKS[x.k]);
+    const paisesG = [...new Set(g.map(x => x.pais))].slice(0, 8).join(', ');
+    h += `<tr class="grp ${ab ? '' : 'closed'}" onclick="ng73Toggle(this.dataset.p)" data-p="${esc(p)}"><td onclick="event.stopPropagation()"><input type="checkbox" title="Marcar todo el consolidador" ${todos ? 'checked' : ''} onchange="ng73CheckPais(this.closest('tr').dataset.p, this.checked)"></td>` +
+      `<td colspan="8"><span class="caret">▾</span>⚓ <b>${esc(p)}</b> <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped · ${esc(paisesG)}</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${otC ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
     if (ab) g.forEach(x => {
-      const [lbl, cls] = NG73_EST[x.est];
-      h += `<tr class="det"><td class="mono" style="padding-left:30px">${esc(x.ped)}</td><td>${esc(x.cli)}</td><td class="cli">${esc(x.dest)}</td><td><span class="pill ${cls}">${lbl}${x.est === 'BLOQ' ? ' ' + esc(x.blq) : ''}</span></td>` +
-        `<td class="mono">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${ot > 0.0005 ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
+      const [lbl, cls] = NG73_EST[x.est], ck = CHECKS[x.k] ? 'checked' : '';
+      h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.cli)}</span></td><td class="cli">${esc(x.dest)}</td>` +
+        `<td>${x.fms.map(f => `<span class="pill">${f}</span>`).join(' ') || '<span class="cli">s/f</span>'}</td><td><span class="pill ${cls}">${lbl}${x.est === 'BLOQ' ? ' ' + esc(x.blq) : ''}</span></td>` +
+        `<td class="mono">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${otC ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
     });
   });
-  h += `<tr class="tot"><td colspan="6">Total</td><td class="num">${fmt(ma)}</td><td class="num">${fmt(va)}</td>${ot > 0.0005 ? `<td class="num">${fmt(ot)}</td>` : ''}</tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="9">Total</td><td class="num">${fmt(ma)}</td><td class="num">${fmt(va)}</td>${otC ? `<td class="num">${fmt(ot)}</td>` : ''}</tr></tbody></table>`;
   $('tbl').innerHTML = h;
 }
-function ng073Aoa(){
-  const aoa = [['Pais','Pedido','Cliente','Destinatario','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Otros t','Total t']];
-  (ng073Data() || []).forEach(x => aoa.push([x.pais, x.ped, x.cli, x.dest, NG73_EST[x.est][0] + (x.est === 'BLOQ' ? ' ' + x.blq : ''), x.ent, x.fent, x.ma, x.va, x.ot, x.tot]));
+function ng073Aoa(soloMarcados){
+  const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Cliente','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Otros t','Total t','Revisado']];
+  (ng073Data() || []).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.cli, x.dest, x.fmTxt,
+    NG73_EST[x.est][0] + (x.est === 'BLOQ' ? ' ' + x.blq : ''), x.ent, x.fent, x.ma, x.va, x.ot, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
-async function ng073Excel(){
-  const aoa = ng073Aoa();
-  if (aoa.length <= 1) return toast('No hay carga no gestionada en el 073');
+async function ng073Excel(soloMarcados){
+  const aoa = ng073Aoa(soloMarcados);
+  if (aoa.length <= 1) return toast(soloMarcados ? 'Marca ✓ los pedidos que quieres exportar' : 'No hay carga no gestionada en el 073');
   const wb = new ExcelJS.Workbook();
-  addSheetTable(wb, 'No gestionada 073', aoa, 98);
-  saveFile('no_gestionada_073_' + dateToISO(new Date()) + '.xlsx', await wb.xlsx.writeBuffer());
+  addSheetTable(wb, soloMarcados ? 'No gestionada 073 marcados' : 'No gestionada 073', aoa, 98);
+  saveFile('no_gestionada_073' + (soloMarcados ? '_marcados_' : '_') + dateToISO(new Date()) + '.xlsx', await wb.xlsx.writeBuffer());
 }
 function render(){
   if (MAIN === 'carga' && TAB === 'X'){ renderNG073(); return; }
