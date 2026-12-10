@@ -41,9 +41,9 @@ body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:110px;point
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:11.5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--glow)}
 /* ===== Layout con menu lateral ===== */
 .app{display:grid;grid-template-columns:224px minmax(0,1fr);max-width:none;margin:0 auto;align-items:start}
-#sec_riesgo th{white-space:normal;padding:8px 7px;vertical-align:bottom}
-#sec_riesgo td{padding:6px 7px;font-size:12px}
-#sec_riesgo table{min-width:0}
+#sec_riesgo th, #sec_buscar th{white-space:normal;padding:8px 7px;vertical-align:bottom}
+#sec_riesgo td, #sec_buscar td{padding:6px 7px;font-size:12px}
+#sec_riesgo table, #sec_buscar table{min-width:0}
 .sidebar{position:sticky;top:48px;height:calc(100vh - 48px);display:flex;flex-direction:column;padding:14px 10px 10px;border-right:1px solid var(--line);background:linear-gradient(180deg,#fbfdfc,#eef5f1)}
 .opbanner{border-radius:10px;padding:8px 12px;font-size:12.5px;margin-top:10px}
 .opbanner.bien{background:var(--ok-bg);color:var(--ok-ink)}
@@ -239,6 +239,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <button class="tab" id="mt_stock" onclick="setMain('stock')">🧱 Stock 073</button>
       <button class="tab" id="mt_plan" onclick="setMain('plan')">📋 Planificación</button>
       <button class="tab" id="mt_despacho" onclick="setMain('despacho')">🚛 Despacho</button>
+      <button class="tab" id="mt_buscar" onclick="setMain('buscar')">🔎 Buscador embarque</button>
       <div class="navlbl">Herramientas</div>
       <button class="tab" id="mt_sim" onclick="setMain('sim')">🧮 Simulador</button>
       <button class="tab" id="mt_cie" onclick="setMain('cie')">⚓ Cierres</button>
@@ -502,6 +503,16 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
   </section>
 
   <!-- ============ TAB DESPACHO (historial 0782) ============ -->
+  <section id="sec_buscar" style="display:none">
+    <p class="note">Escribe un <b>embarque (n° de transporte)</b>, un <b>pedido</b> o una <b>nave</b> (mínimo 3 caracteres). Por cada embarque: consolidador solicitado, nave, pedidos, corte y Stk Máximo, contenedores solicitados (Datos), y cuánto hay <b>en el consolidador solicitado</b>, <b>en planta</b> (1801/1802-002) y <b>en tránsito</b> (050). <b>Faltan</b> = solicitado − (en consolidador solicitado + en tránsito + máx[1821, tránsito a stacking + consolidado de Datos]). Lo que está en planta <b>no</b> se descuenta: es lo que aún hay que mover. Si el corte ya pasó, lo que quedó en el consolidador o en tránsito no cuenta.</p>
+    <div class="ctrl"><div class="filters">
+      <input type="text" id="qBus" placeholder="Transporte, pedido o nave…" oninput="renderBuscar()" style="min-width:300px">
+      <span class="prog" id="busRes" style="font-size:12px"></span>
+      <button class="btn spacer" onclick="busExcel()">📗 Descargar Excel</button>
+    </div></div>
+    <div class="tblbox"><div id="tblBus"></div></div>
+  </section>
+
   <section id="sec_despacho" style="display:none">
     <div class="ctrl"><div class="subtabs">
       <span style="font-weight:700;padding:0 6px">Planta:</span>
@@ -2777,13 +2788,13 @@ function rgoKeyDatos(ped, pos){
 // base 'datos': embarques pendientes de la hoja Datos cruzados con el 050 (pedido/posicion)
 // base '050' : transportes del 050; corte de Datos si calza (p050Info), si no fecha en destino + 2;
 //              contenedores, pais, ton entrega y transito/consolidado se toman de Datos cuando el transporte existe ahi
-function riesgoData(base){
+function riesgoData(base, sinVentana){
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
-  // Ventana por SEMANAS martes-lunes: semana pasada, semana actual y semana siguiente
+  // Ventana por SEMANAS martes-lunes: semana pasada, semana actual y semana siguiente (el buscador no usa ventana)
   const wkAct = semanaMartes(dateToISO(hoy0));
   const vIni = isoToDate(wkAct.key); vIni.setDate(vIni.getDate() - 7);
   const vFin = isoToDate(wkAct.key); vFin.setDate(vFin.getDate() + 13);
-  const vIniISO = dateToISO(vIni), vFinISO = dateToISO(vFin);
+  const vIniISO = sinVentana ? '0000' : dateToISO(vIni), vFinISO = sinVentana ? '9999' : dateToISO(vFin);
   const idx = {};
   const key050 = r => {
     const sp = String(r.ped || '');
@@ -2885,6 +2896,14 @@ function riesgoData(base){
       Object.keys(r.ceu).forEach(c => { if (c === consSol) uCons += r.ceu[c]; else if (c === '1821') u1821 += r.ceu[c]; });
     }));
     const uniSeg = (yaPaso ? 0 : uCons) + Math.max(u1821, g.cuD || 0);
+    // stock en planta (1801/1802-002) y en tránsito, desde el 050 (para el buscador)
+    let uPl = 0, tPl = 0, uTr = 0, tTr = 0;
+    g.keys.forEach(k => (idx[k] || []).forEach(r => {
+      const dx = r.dx || {};
+      ['1801', '1802'].forEach(c => { if (dx[c]){ uPl += dx[c][0]; tPl = r3(tPl + dx[c][1]); } });
+      if (dx.TR){ uTr += dx.TR[0]; tTr = r3(tTr + dx.TR[1]); }
+    }));
+    Object.assign(g, {uConsSol: uniOk ? uCons : null, tConsSol: r3(consSol ? (ces[consSol] || 0) : 0), u1821, t1821: r3(ces1821), uPl, tPl, uTr, tTr});
     itemsDet.forEach(it => {
       if (it.sin || !it.ice) return;
       let fu = 0;
@@ -2910,6 +2929,69 @@ function riesgoData(base){
   // naves ordenadas por fecha (corte) dentro de cada semana y consolidador
   list.sort((a, b) => a.semKey.localeCompare(b.semKey) || a.consNom.localeCompare(b.consNom) || a.fcd.localeCompare(b.fcd) || a.nave.localeCompare(b.nave));
   return list;
+}
+// ================== BUSCADOR DE EMBARQUE (transporte / pedido / nave) ==================
+let BUS_CACHE = null;
+function busBase(){
+  if (BUS_CACHE) return BUS_CACHE;
+  const out = [];
+  const tiene050 = !!(E050 && E050.rows && E050.rows.length && E050.rows[0].ce !== undefined);
+  const vistos = new Set();
+  if (tiene050) riesgoData('050', true).forEach(g => { out.push(g); if (g.ntr) vistos.add(g.ntr.replace(/^0+/, '')); });
+  if (DET && DET.riesgo) riesgoData('datos', true).forEach(g => { const t = String(g.ntr || '').replace(/^0+/, ''); if (!t || !vistos.has(t)) out.push(g); });
+  out.forEach(g => {
+    g.peds = [...new Set(g.keys.map(k => k.split('/')[0]))];
+    g.busTxt = norm([g.ntr, String(g.ntr || '').replace(/^0+/, ''), g.nave, g.naveDatos || ''].join(' ') + ' ' + g.keys.join(' '));
+    // falta para cumplir = solicitado − (consolidador + máx[1821, tráns. stacking + consolidado Datos] + en tránsito);
+    // con el corte pasado lo que quedó en el consolidador o en tránsito ya no alcanza
+    const okT = r3((g.yaPaso ? 0 : g.tConsSol + g.tTr) + Math.max(g.t1821, g.tc || 0));
+    g.falB = Math.max(0, r3(g.tonSol - okT));
+    g.falBU = g.uConsSol === null ? null : Math.max(0, Math.round(g.uniSol - ((g.yaPaso ? 0 : g.uConsSol + g.uTr) + Math.max(g.u1821, g.cuD || 0))));
+  });
+  out.sort((a, b) => (a.fcd || '').localeCompare(b.fcd || '') || a.nave.localeCompare(b.nave));
+  return (BUS_CACHE = out);
+}
+function buscarData(q){
+  q = String(q || '').trim();
+  if (q.length < 3) return [];
+  const qn = norm(q), qd = /^\d+$/.test(q) ? q.replace(/^0+/, '') : '';
+  return busBase().filter(g => g.busTxt.includes(qn) || (qd && String(g.ntr || '').replace(/^0+/, '').includes(qd)));
+}
+function renderBuscar(){
+  const el = $('tblBus'), res = $('busRes');
+  if (!el) return;
+  const q = $('qBus').value;
+  if (!E050 && !DET){ res.textContent = ''; el.innerHTML = '<div class="empty">Sube el <b>050</b> (y el detalle) para buscar embarques.</div>'; return; }
+  if (String(q).trim().length < 3){ res.textContent = ''; el.innerHTML = '<div class="empty">Escribe al menos 3 caracteres: n° de transporte, pedido (ej. OE00860974) o nombre de nave.</div>'; return; }
+  const list = buscarData(q);
+  if (!list.length){ res.textContent = ''; el.innerHTML = '<div class="empty">No encontré embarques con “' + esc(q) + '” en el 050 ni en Datos.</div>'; return; }
+  const ver = list.slice(0, 150);
+  let tf = 0; list.forEach(x => tf = r3(tf + x.falB));
+  res.innerHTML = `${list.length} embarque${list.length === 1 ? '' : 's'} · faltan <b>${fmt(tf)} t</b>` + (list.length > ver.length ? ` · mostrando los primeros ${ver.length}` : '');
+  const ut = (u, t) => `${u === null || u === undefined ? '—' : nf0.format(u) + ' u'}<br><span class="cli">${fmt(t || 0)} t</span>`;
+  let h = '<table><thead><tr><th>Consolidador</th><th>Nave</th><th>Transporte</th><th>Pedidos</th><th>Corte doc.</th><th>Stk Máximo</th><th class="num">Cont. sol.</th><th class="num">Solicitado</th><th class="num">En consolidador sol.</th><th class="num">En planta</th><th class="num">En tránsito</th><th class="num">1821</th><th class="num">Faltan</th></tr></thead><tbody>';
+  ver.forEach(x => {
+    const up = urgPill(urgency(x.stk));
+    const pd = x.peds.slice(0, 4).join('<br>') + (x.peds.length > 4 ? `<br><span class="cli">+${x.peds.length - 4} más</span>` : '');
+    const falH = !x.con050 ? '<span class="cli" title="El embarque está en Datos pero sus pedidos no aparecen en el 050">sin 050</span>' : x.falB >= 0.05 ? `<span class="neg"><b>${fmt(x.falB)} t</b></span>${x.falBU ? `<br><span class="cli">${nf0.format(x.falBU)} u</span>` : ''}` : '<span class="pill ok">completo</span>';
+    h += `<tr class="det"><td><b>${esc(x.consNom)}</b>${x.yaPaso ? '<br><span class="pill bad">corte pasado</span>' : ''}</td><td><b>${esc(x.nave) || '—'}</b>${x.naveDatos ? `<br><span class="cli">en Datos: ${esc(x.naveDatos)}</span>` : ''}</td><td class="mono">${esc(String(x.ntr || '').replace(/^0+/, '')) || '—'}</td>` +
+      `<td class="mono" title="${esc(x.peds.join(', '))}">${pd}</td><td class="mono">${fdate(x.fcd)}${x.fuente === '050' ? ' <span class="cli" title="Sin calce en Datos: fecha en destino + 2">050</span>' : ''}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td>` +
+      `<td class="num">${x.sinCont ? '<span class="cli">s/d</span>' : nf0.format(x.cont)}</td><td class="num">${ut(x.uniSol, x.tonSol)}</td><td class="num">${ut(x.uConsSol, x.tConsSol)}</td><td class="num">${ut(x.uPl, x.tPl)}</td><td class="num">${ut(x.uTr, x.tTr)}</td><td class="num">${ut(x.u1821, x.t1821)}</td><td class="num">${falH}</td></tr>`;
+  });
+  h += '</tbody></table>';
+  el.innerHTML = h;
+}
+function busExcel(){
+  const list = buscarData($('qBus').value);
+  if (!list.length) return toast('Busca primero un embarque, pedido o nave');
+  const aoa = [['Consolidador solicitado','Nave','Transporte','Pedidos','Corte doc','Origen corte','Stk Maximo','Cont solicitados','Unid sol','Ton sol','Unid en consolidador','Ton en consolidador','Unid en planta','Ton en planta','Unid en transito','Ton en transito','Unid 1821','Ton 1821','Unid faltan','Ton faltan','Corte pasado']];
+  list.forEach(x => aoa.push([x.consNom, x.nave, String(x.ntr || '').replace(/^0+/, ''), x.peds.join(', '), x.fcd, x.fuente === '050' ? '050 (destino + 2)' : 'Datos', x.stk, x.sinCont ? '' : x.cont,
+    x.uniSol, r3(x.tonSol), x.uConsSol === null ? '' : x.uConsSol, x.tConsSol, x.uPl, x.tPl, x.uTr, x.tTr, x.u1821, x.t1821, !x.con050 || x.falBU === null ? '' : x.falBU, !x.con050 ? 'sin 050' : (x.falB < 0.05 ? 0 : r3(x.falB)), x.yaPaso ? 'SI' : 'NO']));
+  (async () => {
+    const wb = new ExcelJS.Workbook();
+    addSheetTable(wb, 'Buscador embarque', aoa, 98);
+    saveFile('buscador_' + norm($('qBus').value).replace(/[^a-z0-9]+/g, '_') + '.xlsx', await wb.xlsx.writeBuffer());
+  })();
 }
 function rgoEstado(x){
   if (x.contAf) return 'EN RIESGO';
@@ -3219,7 +3301,7 @@ function kpis(){
 
 function setMain(m){
   MAIN = m;
-  ['resumen','carga','prio','riesgo','stock','sim','cie','plan','despacho'].forEach(x => {
+  ['resumen','carga','prio','riesgo','stock','sim','cie','plan','despacho','buscar'].forEach(x => {
     $('mt_' + x).classList.toggle('active', x === m);
     let show = x === m;
     if (x === 'carga' && !DET) show = false;
@@ -3230,6 +3312,7 @@ function setMain(m){
   if (m === 'prio'){ renderPrio(); renderPrio050(); renderPend050(); }
   if (m === 'riesgo'){ renderRiesgo(); renderComp(); }
   if (m === 'despacho'){ renderFmt0782(); render0782(); }
+  if (m === 'buscar'){ BUS_CACHE = null; renderBuscar(); setTimeout(() => $('qBus').focus(), 50); }
   if (m === 'stock') renderStock();
   if (m === 'sim') renderSim();
   if (m === 'cie') renderCierres();
