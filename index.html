@@ -1461,6 +1461,7 @@ function ingest073(aoa, fname){
     });
   }
   ajustaEntregas073(rows);
+  bloqueoPedido073(rows);
   STK = {file: fname, rows, centros};
   STKC = Object.keys(centros)[0] || '';
   // Historico diario del 073 (una foto por dia; re-subir el mismo dia la reemplaza)
@@ -1529,6 +1530,13 @@ function ajustaEntregas073(rows){
     });
   });
   nuevas.forEach(n => rows.push(n));
+}
+// Bloqueo de crédito (C1/C2): si cualquier fila del pedido está bloqueada, TODO el pedido cuenta como bloqueado
+// (el 073 a veces lo marca solo en algunas posiciones y el resto aparecía como por gestionar o sin entrega).
+function bloqueoPedido073(rows){
+  const blq = {};
+  rows.forEach(r => { if (r.ped && (r.blq === 'C1' || r.blq === 'C2') && !blq[r.ped]) blq[r.ped] = r.blq; });
+  rows.forEach(r => { if (blq[r.ped] && r.blq !== 'C1' && r.blq !== 'C2'){ r.blq = blq[r.ped]; r.blqInf = true; } });
 }
 // Clasificación 073 (almacén 002): grupo por país/cliente y estado por embarque/entrega/bloqueo
 function stkGrupo(r){
