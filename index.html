@@ -4285,28 +4285,28 @@ function renderNG073(){
     `<button class="btn" onclick="ng073Excel(true)"><b>⬇ Excel de marcados ✓</b></button><button class="btn" onclick="ng073Excel(false)">📗 Excel todo</button>`;
   if (!d.length){ $('tbl').innerHTML = '<div class="empty">Sin carga no gestionada en el 073 ✅</div>'; return; }
   const otC = ot > 0.0005;
-  let h = '<table><thead><tr><th>✓</th><th>País</th><th>Pedido</th><th>Cliente</th><th>Destinatario</th><th>Producto</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (otC ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
+  let h = '<table><thead><tr><th>✓</th><th>País</th><th>Pedido</th><th>Destinatario</th><th>Producto</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (otC ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
   [...new Set(d.map(x => x.cons))].forEach(p => {
     const g = d.filter(x => x.cons === p);
     let gm = 0, gv = 0, go = 0; g.forEach(x => { gm += x.ma; gv += x.va; go += x.ot; });
     const ab = !NG73_CERR.has(p), todos = g.every(x => CHECKS[x.k]);
     const paisesG = [...new Set(g.map(x => x.pais))].slice(0, 8).join(', ');
     h += `<tr class="grp ${ab ? '' : 'closed'}" onclick="ng73Toggle(this.dataset.p)" data-p="${esc(p)}"><td onclick="event.stopPropagation()"><input type="checkbox" title="Marcar todo el consolidador" ${todos ? 'checked' : ''} onchange="ng73CheckPais(this.closest('tr').dataset.p, this.checked)"></td>` +
-      `<td colspan="8"><span class="caret">▾</span>⚓ <b>${esc(p)}</b> <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped · ${esc(paisesG)}</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${otC ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
+      `<td colspan="7"><span class="caret">▾</span>⚓ <b>${esc(p)}</b> <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped · ${esc(paisesG)}</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${otC ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
     if (ab) g.forEach(x => {
       const ck = CHECKS[x.k] ? 'checked' : '';
       const estH = x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
-      h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.cli)}</span></td><td class="cli">${esc(x.dest)}</td>` +
+      h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.dest || x.cli)}</span></td>` +
         `<td>${x.fms.map(f => `<span class="pill">${f}</span>`).join(' ') || '<span class="cli">s/f</span>'}</td><td>${estH}</td>` +
         `<td class="mono" style="white-space:normal">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${otC ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
     });
   });
-  h += `<tr class="tot"><td colspan="9">Total</td><td class="num">${fmt(ma)}</td><td class="num">${fmt(va)}</td>${otC ? `<td class="num">${fmt(ot)}</td>` : ''}</tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="8">Total</td><td class="num">${fmt(ma)}</td><td class="num">${fmt(va)}</td>${otC ? `<td class="num">${fmt(ot)}</td>` : ''}</tr></tbody></table>`;
   $('tbl').innerHTML = h;
 }
 function ng073Aoa(soloMarcados){
-  const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Cliente','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
-  (ng073Data() || []).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.cli, x.dest, x.fmTxt,
+  const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
+  (ng073Data() || []).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.dest || x.cli, x.fmTxt,
     x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
