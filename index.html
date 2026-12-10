@@ -504,9 +504,9 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB DESPACHO (historial 0782) ============ -->
   <section id="sec_buscar" style="display:none">
-    <p class="note">Escribe un <b>embarque (n° de transporte)</b>, un <b>pedido</b> o una <b>nave</b> (mínimo 3 caracteres). Por cada embarque: consolidador solicitado, nave, pedidos, corte y Stk Máximo, contenedores solicitados (Datos), y cuánto hay <b>en el consolidador solicitado</b>, <b>en planta</b> (1801/1802-002) y <b>en tránsito</b> (050). <b>Faltan</b> = solicitado − (consolidador + 1821 + planta + tránsito), <b>la misma regla de la Carga pendiente 050</b> (stock -002 del 050; lo descontado de cada pedido se topa en lo que ese pedido solicitó). Naviera = "Nombre Transportista" del 050; destinatario = hoja Datos (si el embarque no está en Datos, el "Nombre cliente" del 050, marcado "050").</p>
+    <p class="note">Escribe un <b>embarque (n° de transporte)</b>, un <b>pedido</b>, una <b>entrega</b> o una <b>nave</b> (mínimo 3 caracteres). Se muestran las entregas (Datos y 073) y si algún pedido está <b>bloqueado</b> (C1/C2 del 073); si no hay embarque, se muestra el stock del 073 de ese pedido o entrega. Por cada embarque: consolidador solicitado, nave, pedidos, corte y Stk Máximo, contenedores solicitados (Datos), y cuánto hay <b>en el consolidador solicitado</b>, <b>en planta</b> (1801/1802-002) y <b>en tránsito</b> (050). <b>Faltan</b> = solicitado − (consolidador + 1821 + planta + tránsito), <b>la misma regla de la Carga pendiente 050</b> (stock -002 del 050; lo descontado de cada pedido se topa en lo que ese pedido solicitó). Naviera = "Nombre Transportista" del 050; destinatario = hoja Datos (si el embarque no está en Datos, el "Nombre cliente" del 050, marcado "050").</p>
     <div class="ctrl"><div class="filters">
-      <input type="text" id="qBus" placeholder="Transporte, pedido o nave…" oninput="renderBuscar()" style="min-width:300px">
+      <input type="text" id="qBus" placeholder="Transporte, pedido, entrega o nave…" oninput="renderBuscar()" style="min-width:300px">
       <span class="prog" id="busRes" style="font-size:12px"></span>
       <button class="btn spacer" onclick="busExcel()">📗 Descargar Excel</button>
     </div></div>
@@ -1426,7 +1426,8 @@ function ingest073(aoa, fname){
     nave: col('nave'), bk: col('booking'), centro: col('centro'), dcentro: col('denom. centro'),
     alm: col('almacen'), blq: col('motivo bloqueo transporte'), dest: col('nombre destinatario'),
     oc: heads.findIndex(h => h.includes('ped clte')), fstk: col('fecha staking'),
-    tu: col('tipo unidad'), mat: col('material'), aBob: col('ancho de bobina'), aRes: col('ancho de resma')
+    tu: col('tipo unidad'), mat: col('material'), aBob: col('ancho de bobina'), aRes: col('ancho de resma'),
+    qEs: col('ctd. entrega sin transporte'), qEc: col('ctd. con entrega y con transporte')
   };
   // formato: Tipo Unidad "Pila (SKID)" / "Rollo (ROLL)"; respaldo por material (CAP.. / CAR..) o medidas
   const fmt073 = a => {
@@ -1455,9 +1456,11 @@ function ingest073(aoa, fname){
       ent: txt(C.ent), fent: a[C.fent] != null && a[C.fent] !== '' ? dstr(a[C.fent]) : '',
       fstk: a[C.fstk] != null && a[C.fstk] !== '' ? dstr(a[C.fstk]) : '',
       transp: txt(C.transp), nave: txt(C.nave), bk: txt(C.bk), blq: txt(C.blq).toUpperCase(),
-      fm: fmt073(a), pos: C.pos >= 0 ? txt(C.pos).replace(/^0+/, '') : ''
+      fm: fmt073(a), pos: C.pos >= 0 ? txt(C.pos).replace(/^0+/, '') : '',
+      qEnt: r3((C.qEs >= 0 ? numv(a[C.qEs]) : 0) + (C.qEc >= 0 ? numv(a[C.qEc]) : 0))
     });
   }
+  ajustaEntregas073(rows);
   STK = {file: fname, rows, centros};
   STKC = Object.keys(centros)[0] || '';
   // Historico diario del 073 (una foto por dia; re-subir el mismo dia la reemplaza)
@@ -1472,6 +1475,60 @@ function ingest073(aoa, fname){
   });
   HIST[hoy] = {centros: Object.assign({}, centros), g};
   lsSet('cruceHist073', HIST);
+}
+// El 073 a veces marca la entrega solo en una parte del pedido (p. ej. en la fila P09 y no en la 002 de la misma posición).
+// Regla del usuario (sin importar el almacén): se suma la cantidad de TODAS las entregas del pedido; si el stock del pedido
+// la supera en 2 t o menos, todo el pedido tiene entrega. Si la supera por más, se revisa cada posición: si sus entregas
+// cubren la posición (tolerancia 2 t) toda la posición tiene entrega; si no, solo la cantidad de la entrega queda con
+// entrega (se parte la fila) y el resto queda sin entrega. Las filas que heredan la entrega heredan también su embarque.
+const ENT_TOL = 2;
+function ajustaEntregas073(rows){
+  const grupos = {};
+  rows.forEach(r => { if (r.ped) (grupos[r.centro + '|' + r.ped] = grupos[r.centro + '|' + r.ped] || []).push(r); });
+  const nuevas = [];
+  const hereda = (r, d) => {
+    r.ent = d.ent; r.fent = d.fent; r.entInf = d.ent;
+    if (!r.transp && !r.nave && !r.bk){ r.transp = d.transp; r.nave = d.nave; r.bk = d.bk; if (!r.fstk) r.fstk = d.fstk; }
+  };
+  Object.values(grupos).forEach(G => {
+    const qe = {};      // entrega|pos -> cantidad (una vez aunque venga en dos almacenes)
+    const donorPos = {}; let donorPed = null;
+    G.forEach(r => {
+      if (!r.ent || !(r.qEnt > 0)) return;
+      const k = r.ent + '|' + r.pos;
+      qe[k] = Math.max(qe[k] || 0, r.qEnt);
+      if (!donorPos[r.pos] || r.qEnt > donorPos[r.pos].qEnt) donorPos[r.pos] = r;
+      if (!donorPed || r.qEnt > donorPed.qEnt) donorPed = r;
+    });
+    if (!donorPed) return;
+    const sinEnt = G.filter(r => !r.ent && !r.transp && !r.nave && !r.bk && r.libre > 0);
+    if (!sinEnt.length) return;
+    const E = Object.values(qe).reduce((s, v) => s + v, 0);
+    const T = G.reduce((s, r) => s + r.libre, 0);
+    if (T - E <= ENT_TOL){ sinEnt.forEach(r => hereda(r, donorPos[r.pos] || donorPed)); return; }
+    // por posición: solo lo que cubre la cantidad de sus entregas
+    const porPos = {};
+    G.forEach(r => (porPos[r.pos] = porPos[r.pos] || []).push(r));
+    Object.keys(porPos).forEach(pos => {
+      const d = donorPos[pos];
+      if (!d) return;
+      const P = porPos[pos];
+      const Epos = Object.keys(qe).filter(k => k.endsWith('|' + pos)).reduce((s, k) => s + qe[k], 0);
+      const Tpos = P.reduce((s, r) => s + r.libre, 0);
+      const libres = P.filter(r => sinEnt.includes(r)).sort((a, b) => (a.alm === '002' ? 0 : 1) - (b.alm === '002' ? 0 : 1) || b.libre - a.libre);
+      if (Tpos - Epos <= ENT_TOL){ libres.forEach(r => hereda(r, d)); return; }
+      let R = Epos - P.filter(r => r.ent).reduce((s, r) => s + r.libre, 0);
+      libres.forEach(r => {
+        if (R <= 0.0005) return;
+        if (R >= r.libre - 0.0005){ hereda(r, d); R -= r.libre; return; }
+        const parte = Object.assign({}, r, {libre: r3(R)});
+        hereda(parte, d);
+        r.libre = r3(r.libre - R); R = 0;
+        nuevas.push(parte);
+      });
+    });
+  });
+  nuevas.forEach(n => rows.push(n));
 }
 // Clasificación 073 (almacén 002): grupo por país/cliente y estado por embarque/entrega/bloqueo
 function stkGrupo(r){
@@ -2966,9 +3023,22 @@ function busBase(){
     const k = rgoKeyDatos(x.ped, x.pos);
     (dstK[k] = dstK[k] || new Set()).add(x.dst);
   });
+  // entregas por pedido/posición (Datos) y por pedido (073); bloqueos C1/C2 del 073 por pedido
+  const entK = {}, ent073 = {}, blq073 = {};
+  ((DET && DET.riesgo) || []).forEach(x => { if (x.ent){ const k = rgoKeyDatos(x.ped, x.pos); (entK[k] = entK[k] || new Set()).add(String(x.ent).replace(/^0+/, '')); } });
+  ((STK && STK.rows) || []).forEach(r => {
+    const p = String(r.ped || '').toUpperCase();
+    if (r.ent) (ent073[p] = ent073[p] || new Set()).add(String(r.ent).replace(/^0+/, ''));
+    if (r.blq === 'C1' || r.blq === 'C2') (blq073[p] = blq073[p] || new Set()).add(r.blq);
+  });
   out.forEach(g => {
     g.peds = [...new Set(g.keys.map(k => k.split('/')[0]))];
-    g.busTxt = norm([g.ntr, String(g.ntr || '').replace(/^0+/, ''), g.nave, g.naveDatos || ''].join(' ') + ' ' + g.keys.join(' '));
+    const es = new Set();
+    g.keys.forEach(k => (entK[k] || []).forEach(e => es.add(e)));
+    g.peds.forEach(p => (ent073[p] || []).forEach(e => es.add(e)));
+    g.entregas = [...es];
+    g.bloqs = g.peds.filter(p => blq073[p]).map(p => p + ' ' + [...blq073[p]].join('/'));
+    g.busTxt = norm([g.ntr, String(g.ntr || '').replace(/^0+/, ''), g.nave, g.naveDatos || ''].join(' ') + ' ' + g.keys.join(' ') + ' ' + g.entregas.join(' '));
     const t = String(g.ntr || '').replace(/^0+/, '');
     const rows = t && e050Tr[t] ? e050Tr[t] : [].concat(...g.keys.map(k => e050K[k] || []));
     // FALTAN = misma regla de la Carga pendiente 050: solicitado − (tránsito + 1801/1802-002 + 1821 + 1826 + 1890 + 1893),
@@ -3004,29 +3074,46 @@ function buscarData(q){
   q = String(q || '').trim();
   if (q.length < 3) return [];
   const qn = norm(q), qd = /^\d+$/.test(q) ? q.replace(/^0+/, '') : '';
-  return busBase().filter(g => g.busTxt.includes(qn) || (qd && String(g.ntr || '').replace(/^0+/, '').includes(qd)));
+  return busBase().filter(g => g.busTxt.includes(qn) || (qd && (String(g.ntr || '').replace(/^0+/, '').includes(qd) || g.entregas.some(e => e.includes(qd)))));
 }
 function renderBuscar(){
   const el = $('tblBus'), res = $('busRes');
   if (!el) return;
   const q = $('qBus').value;
-  if (!E050 && !DET){ res.textContent = ''; el.innerHTML = '<div class="empty">Sube el <b>050</b> (y el detalle) para buscar embarques.</div>'; return; }
+  if (!E050 && !DET && !STK){ res.textContent = ''; el.innerHTML = '<div class="empty">Sube el <b>050</b> (y el detalle) para buscar embarques.</div>'; return; }
   if (String(q).trim().length < 3){ res.textContent = ''; el.innerHTML = '<div class="empty">Escribe al menos 3 caracteres: n° de transporte, pedido (ej. OE00860974) o nombre de nave.</div>'; return; }
   const list = buscarData(q);
-  if (!list.length){ res.textContent = ''; el.innerHTML = '<div class="empty">No encontré embarques con “' + esc(q) + '” en el 050 ni en Datos.</div>'; return; }
+  if (!list.length){
+    // sin embarque: si el pedido o la entrega está en el 073, mostrar su stock y estado
+    const qn = norm(q).replace(/^0+/, '');
+    const r73 = ((STK && STK.rows) || []).filter(r => norm(r.ped).includes(norm(q)) || (r.ent && String(r.ent).replace(/^0+/, '').includes(qn)));
+    if (!r73.length){ res.textContent = ''; el.innerHTML = '<div class="empty">No encontré “' + esc(q) + '” en el 050, en Datos ni en el 073.</div>'; return; }
+    let t = 0; r73.forEach(r => t += r.libre);
+    res.innerHTML = `Sin embarque en el 050/Datos · en el 073: ${r73.length} filas · <b>${fmt(t)} t</b>`;
+    const est = r => (r.blq === 'C1' || r.blq === 'C2') ? `<span class="pill bad">Bloqueado ${esc(r.blq)}</span>` : (r.transp || r.nave || r.bk) ? '<span class="pill ok">Con embarque</span>' : (r.ent && r.fent ? '<span class="pill soon">Con entrega</span>' : '<span class="pill">Sin entrega</span>');
+    let h = '<table><thead><tr><th>Pedido</th><th>Pos.</th><th>Almacén</th><th>Centro</th><th>Destinatario</th><th>Entrega</th><th>Fecha entrega</th><th>Transporte / Nave</th><th>Estado</th><th class="num">Ton</th></tr></thead><tbody>';
+    r73.slice(0, 300).forEach(r => {
+      h += `<tr class="det"><td class="mono">${esc(r.ped)}</td><td class="mono">${esc(r.pos)}</td><td>${esc(r.alm)}</td><td>${esc(STK.centros[r.centro] || r.centro)}</td><td>${esc(r.dest || r.cli)}</td>` +
+        `<td class="mono">${esc(r.ent) || '—'}${r.entInf ? ' <span class="cli" title="Entrega asignada por la regla de cantidad (el 073 no la marcaba en esta fila)">≈</span>' : ''}</td><td class="mono">${r.fent ? fdate(r.fent) : '—'}</td><td>${esc([r.transp, r.nave].filter(Boolean).join(' · ')) || '—'}</td><td>${est(r)}</td><td class="num">${fmt(r.libre)}</td></tr>`;
+    });
+    el.innerHTML = h + '</tbody></table>';
+    return;
+  }
   const ver = list.slice(0, 150);
   let tf = 0; list.forEach(x => tf = r3(tf + x.falB));
   res.innerHTML = `${list.length} embarque${list.length === 1 ? '' : 's'} · faltan <b>${fmt(tf)} t</b>` + (list.length > ver.length ? ` · mostrando los primeros ${ver.length}` : '');
   const ut = (u, t) => `${u === null || u === undefined ? '—' : nf0.format(u) + ' u'}<br><span class="cli">${fmt(t || 0)} t</span>`;
   const otroC = ver.some(x => x.B.otro[1] > 0.0005);
-  let h = '<table><thead><tr><th>Consolidador</th><th>Nave / Naviera</th><th>Transporte</th><th>Pedidos</th><th>Destinatario</th><th>Corte doc.</th><th>Stk Máximo</th><th class="num">Cont. sol.</th><th class="num">Solicitado</th><th class="num">En consolidador sol.</th><th class="num">1821</th>' + (otroC ? '<th class="num">Otro consolidador</th>' : '') + '<th class="num">En planta</th><th class="num">En tránsito</th><th class="num">Faltan</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Consolidador</th><th>Nave / Naviera</th><th>Transporte</th><th>Pedidos</th><th>Entregas / Bloqueo</th><th>Destinatario</th><th>Corte doc.</th><th>Stk Máximo</th><th class="num">Cont. sol.</th><th class="num">Solicitado</th><th class="num">En consolidador sol.</th><th class="num">1821</th>' + (otroC ? '<th class="num">Otro consolidador</th>' : '') + '<th class="num">En planta</th><th class="num">En tránsito</th><th class="num">Faltan</th></tr></thead><tbody>';
   ver.forEach(x => {
     const up = urgPill(urgency(x.stk));
     const pd = x.peds.slice(0, 4).join('<br>') + (x.peds.length > 4 ? `<br><span class="cli">+${x.peds.length - 4} más</span>` : '');
     const dsH = x.dsts.slice(0, 2).map(esc).join('<br>') + (x.dsts.length > 2 ? `<br><span class="cli">+${x.dsts.length - 2} más</span>` : '') + (x.dsts.length && x.dstSrc === '050' ? ' <span class="cli" title="No está en Datos: nombre cliente del 050">050</span>' : '');
     const falH = x.sin050b ? '<span class="cli" title="El embarque está en Datos pero no aparece en el 050">sin 050</span>' : x.falB >= 0.05 ? `<span class="neg"><b>${fmt(x.falB)} t</b></span>${x.falBU ? `<br><span class="cli">${nf0.format(x.falBU)} u</span>` : ''}` : '<span class="pill ok">completo</span>';
     h += `<tr class="det"><td><b>${esc(x.consNom)}</b>${x.yaPaso ? '<br><span class="pill bad">corte pasado</span>' : ''}</td><td><b>${esc(x.nave) || '—'}</b>${x.naveDatos ? `<br><span class="cli">en Datos: ${esc(x.naveDatos)}</span>` : ''}${x.navis.length ? `<br><span class="cli">🚢 ${esc(x.navis.join(' / '))}</span>` : ''}</td><td class="mono">${esc(String(x.ntr || '').replace(/^0+/, '')) || '—'}</td>` +
-      `<td class="mono" title="${esc(x.peds.join(', '))}">${pd}</td><td title="${esc(x.dsts.join(' / '))}">${dsH || '—'}</td><td class="mono">${fdate(x.fcd)}${x.fuente === '050' ? ' <span class="cli" title="Sin calce en Datos: fecha en destino + 2">050</span>' : ''}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td>` +
+      `<td class="mono" title="${esc(x.peds.join(', '))}">${pd}</td>` +
+      `<td title="${esc(x.entregas.join(', '))}"><span class="mono">${x.entregas.slice(0, 3).map(esc).join('<br>') || '<span class="cli">sin entrega</span>'}${x.entregas.length > 3 ? `<br><span class="cli">+${x.entregas.length - 3} más</span>` : ''}</span>` +
+      `${x.bloqs.length ? `<br><span class="pill bad" title="${esc(x.bloqs.join(' · '))}">Bloqueado ${esc([...new Set(x.bloqs.map(b => b.split(' ')[1]))].join('/'))}</span>` : ''}</td><td title="${esc(x.dsts.join(' / '))}">${dsH || '—'}</td><td class="mono">${fdate(x.fcd)}${x.fuente === '050' ? ' <span class="cli" title="Sin calce en Datos: fecha en destino + 2">050</span>' : ''}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td>` +
       `<td class="num">${x.sinCont ? '<span class="cli">s/d</span>' : nf0.format(x.cont)}</td><td class="num">${ut(x.bU, x.bT)}</td><td class="num">${ut(...x.B.cons)}</td><td class="num">${ut(...x.B.c1821)}</td>${otroC ? `<td class="num">${ut(...x.B.otro)}</td>` : ''}<td class="num">${ut(...x.B.pl)}</td><td class="num">${ut(...x.B.tr)}</td><td class="num">${falH}</td></tr>`;
   });
   h += '</tbody></table>';
@@ -3035,8 +3122,8 @@ function renderBuscar(){
 function busExcel(){
   const list = buscarData($('qBus').value);
   if (!list.length) return toast('Busca primero un embarque, pedido o nave');
-  const aoa = [['Consolidador solicitado','Nave','Naviera','Transporte','Pedidos','Destinatario','Corte doc','Origen corte','Stk Maximo','Cont solicitados','Unid sol','Ton sol','Unid en consolidador','Ton en consolidador','Unid 1821','Ton 1821','Unid otro consolidador','Ton otro consolidador','Unid en planta','Ton en planta','Unid en transito','Ton en transito','Unid faltan','Ton faltan','Corte pasado']];
-  list.forEach(x => aoa.push([x.consNom, x.nave, x.navis.join(' / '), String(x.ntr || '').replace(/^0+/, ''), x.peds.join(', '), x.dsts.join(' / '), x.fcd, x.fuente === '050' ? '050 (destino + 2)' : 'Datos', x.stk, x.sinCont ? '' : x.cont,
+  const aoa = [['Consolidador solicitado','Nave','Naviera','Transporte','Pedidos','Entregas','Bloqueo','Destinatario','Corte doc','Origen corte','Stk Maximo','Cont solicitados','Unid sol','Ton sol','Unid en consolidador','Ton en consolidador','Unid 1821','Ton 1821','Unid otro consolidador','Ton otro consolidador','Unid en planta','Ton en planta','Unid en transito','Ton en transito','Unid faltan','Ton faltan','Corte pasado']];
+  list.forEach(x => aoa.push([x.consNom, x.nave, x.navis.join(' / '), String(x.ntr || '').replace(/^0+/, ''), x.peds.join(', '), x.entregas.join(', '), x.bloqs.join(' · '), x.dsts.join(' / '), x.fcd, x.fuente === '050' ? '050 (destino + 2)' : 'Datos', x.stk, x.sinCont ? '' : x.cont,
     x.bU, x.bT, ...x.B.cons, ...x.B.c1821, ...x.B.otro, ...x.B.pl, ...x.B.tr, x.sin050b ? '' : x.falBU, x.sin050b ? 'sin 050' : x.falB, x.yaPaso ? 'SI' : 'NO']));
   (async () => {
     const wb = new ExcelJS.Workbook();
