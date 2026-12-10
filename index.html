@@ -4206,12 +4206,26 @@ function consIdx073(){
   };
 }
 const NG73_SRC = {pedido: 'Consolidador del pedido en Datos', cliente: 'Pedido no está en Datos: consolidador habitual del cliente', 'país': 'Pedido y cliente no están en Datos: consolidador habitual del país', '': 'No hay referencia en Datos'};
+// Pedido/posición con embarque, transporte o nave en cualquier fuente (073, Datos o 050) -> ya está gestionado
+function embIdx073(){
+  const P = p => String(parseInt(String(p || '').replace(/\D/g, ''), 10) || '');
+  const K = (ped, pos) => ped + '/' + P(pos);
+  const s = new Set();
+  STK.rows.forEach(r => { if (r.transp || r.nave || r.bk) s.add(K(r.ped, r.pos)); });
+  if (DET){
+    (DET.rows || []).forEach(r => { if (r.grp === 'G') s.add(K(r.ped, r.pos)); });
+    (DET.riesgo || []).forEach(r => { if (r.ntr || r.nave) s.add(K(r.ped, r.pos)); });
+  }
+  if (E050) (E050.rows || []).forEach(r => { if (r.ntr || r.nave){ const [a, b] = String(r.ped).split('/'); s.add(K(a, b)); } });
+  return (ped, pos) => s.has(K(ped, pos));
+}
 function ng073Data(){
   if (!STK || !STK.rows) return null;
-  const map = {}, consDe = consIdx073();
+  const map = {}, consDe = consIdx073(), conEmb = embIdx073();
   STK.rows.forEach(r => {
     if (r.alm !== '002' && r.alm !== '2') return;
-    if (esSemi(r) || r.transp || r.nave || r.bk) return;
+    if (r.centro !== '1801' && r.centro !== '1802') return;
+    if (esSemi(r) || r.transp || r.nave || r.bk || conEmb(r.ped, r.pos)) return;
     if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) return;
     if (stkGrupo(r).g !== 'MAR') return;
     const est = (r.blq === 'C1' || r.blq === 'C2') ? 'BLOQ' : (r.ent && r.fent ? 'ENT' : 'SINE');
@@ -4250,7 +4264,7 @@ function renderNG073(){
   d.forEach(x => { ma += x.ma; va += x.va; ot += x.ot; if (x.est === 'ENT') te += x.tot; });
   const peds = new Set(d.map(x => x.ped)).size, marc = d.filter(x => CHECKS[x.k]).length;
   $('summary').innerHTML = `<span>Pedidos: <b>${peds}</b></span><span>Maule: <b>${fmt(ma)} t</b></span><span>Valdivia: <b>${fmt(va)} t</b></span>` + (ot > 0.0005 ? `<span>Otros centros: <b>${fmt(ot)} t</b></span>` : '') +
-    `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">Marcados: <b>${marc}/${d.length}</b> · con entrega ${fmt(te)} t · solo marítimo, sin HSM ni semielaborado redirigido · consolidador según Datos (≈ = estimado por cliente o país) · 073 ${esc(STK.file || '')}</span>` +
+    `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">Marcados: <b>${marc}/${d.length}</b> · con entrega ${fmt(te)} t · solo marítimo Maule/Valdivia, sin embarque/transporte/nave en 073, Datos ni 050, sin HSM ni semielaborado redirigido · consolidador según Datos (≈ = estimado por cliente o país) · 073 ${esc(STK.file || '')}</span>` +
     `<button class="btn" onclick="ng73All()">${NG73_CERR.size ? '▾ Abrir todo' : '▸ Cerrar todo'}</button><button class="btn" onclick="ng73Reset()">Reiniciar ✓</button>` +
     `<button class="btn" onclick="ng073Excel(true)"><b>⬇ Excel de marcados ✓</b></button><button class="btn" onclick="ng073Excel(false)">📗 Excel todo</button>`;
   if (!d.length){ $('tbl').innerHTML = '<div class="empty">Sin carga no gestionada en el 073 ✅</div>'; return; }
@@ -4274,9 +4288,9 @@ function renderNG073(){
   $('tbl').innerHTML = h;
 }
 function ng073Aoa(soloMarcados){
-  const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Cliente','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Otros t','Total t','Revisado']];
+  const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Cliente','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
   (ng073Data() || []).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.cli, x.dest, x.fmTxt,
-    NG73_EST[x.est][0] + (x.est === 'BLOQ' ? ' ' + x.blq : ''), x.ent, x.fent, x.ma, x.va, x.ot, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
+    NG73_EST[x.est][0] + (x.est === 'BLOQ' ? ' ' + x.blq : ''), x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
 async function ng073Excel(soloMarcados){
