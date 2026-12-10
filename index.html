@@ -485,7 +485,8 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <div class="secttl">Programa del día vs despachado — <span id="plName2"></span></div>
     <p class="note" id="planNote"></p>
     <div class="ctrl"><div class="filters">
-      <button class="btn" onclick="copyCorreo()" title="Copia el correo con escenario, programa, demanda y las prioridades del 050 (si no hay 050 cargado, usa las de la hoja Datos)"><b>📧 Copiar correo para plantas</b></button>
+      <button class="btn" onclick="copyCorreo('datos')" title="Escenario y carga autorizada desde la hoja Datos (No gestionada marcada ✓). Prioridades del 050 (o de Datos si no hay 050)"><b>📧 Copiar correo · carga Datos</b></button>
+      <button class="btn" onclick="copyCorreo('073')" title="Escenario y carga autorizada desde el 073 (No gestionada 073 marcada ✓, consolidador según Datos). Prioridades del 050 (o de Datos si no hay 050)"><b>📧 Copiar correo · carga 073</b></button>
       <button class="btn" id="btnAuto" onclick="usarTransporte()" style="display:none">↺ Usar programa transporte (quitar ajustes)</button>
       <button class="btn spacer" onclick="resetPlan()">Limpiar programa de esta planta</button>
     </div></div>
@@ -1914,6 +1915,8 @@ function pend050Data(){
 }
 const PEND_CERR = new Set();
 function pendConsToggle(c){ if (PEND_CERR.has(c)) PEND_CERR.delete(c); else PEND_CERR.add(c); renderPend050(); }
+const PENDN_CERR = new Set();
+function pendNaveToggle(n){ if (PENDN_CERR.has(n)) PENDN_CERR.delete(n); else PENDN_CERR.add(n); renderPend050(); }
 function renderPend050(){
   const el = $('tblPend050'), res = $('pend050Res');
   if (!el) return;
@@ -1947,13 +1950,15 @@ function renderPend050(){
     let navAct = null;
     if (abierto) g.rows.forEach(o => {
       const nk = o.nave + '|' + o.corte;
+      const nkC = g.cons + '|' + nk;
       if (nk !== navAct){
         navAct = nk;
         const nr = g.rows.filter(y => y.nave + '|' + y.corte === nk);
         const fd = nr.reduce((m, y) => y.fdest && (!m || y.fdest < m) ? y.fdest : m, '');
         const sk = nr.reduce((m, y) => y.stk && (!m || y.stk < m) ? y.stk : m, '');
-        h += `<tr class="grp lv3"><td colspan="2" style="padding-left:24px">🚢 <b>${esc(o.nave) || '—'}</b> <span class="cnt">· ${nr.length} ${nr.length === 1 ? 'transporte' : 'transportes'}</span></td><td class="mono">${fdate(fd)}</td><td>${corteH(o)}</td><td>${stkH(sk)}</td><td class="cli">total nave</td>${celdas(sumS(nr))}</tr>`;
+        h += `<tr class="grp lv3 ${PENDN_CERR.has(nkC) ? 'closed' : ''}" onclick="pendNaveToggle(this.dataset.n)" data-n="${esc(nkC)}"><td colspan="2" style="padding-left:24px"><span class="caret">▾</span>🚢 <b>${esc(o.nave) || '—'}</b> <span class="cnt">· ${nr.length} ${nr.length === 1 ? 'transporte' : 'transportes'}</span></td><td class="mono">${fdate(fd)}</td><td>${corteH(o)}</td><td>${stkH(sk)}</td><td class="cli">total nave</td>${celdas(sumS(nr))}</tr>`;
       }
+      if (PENDN_CERR.has(nkC)) return;
       h += `<tr class="det" style="cursor:pointer" title="Doble clic: de dónde se descuenta y sus pedidos" ondblclick="pend050Modal(this.dataset.k)" data-k="${esc(o.k)}"><td style="padding-left:44px"></td><td class="mono">${esc(o.ntr) || '—'}</td><td class="mono">${fdate(o.fdest)}</td><td>${corteH(o)}</td><td>${stkH(o.stk)}</td><td>${esc(o.clis[0] || '')}${o.clis.length > 1 ? ' <span class="cli">+' + (o.clis.length - 1) + '</span>' : ''}</td>${celdas(o)}</tr>`;
     });
   });
@@ -3706,16 +3711,41 @@ function renderSim(){
 const HISTM_OPEN = new Set([dateToISO(new Date()).slice(0, 7)]);
 function histMesToggle(mk){ if (HISTM_OPEN.has(mk)) HISTM_OPEN.delete(mk); else HISTM_OPEN.add(mk); renderSim(); }
 // ================== CORREO PLANIFICACION ==================
-function copyCorreo(){
-  if (!DET) return toast('Sube el detalle primero');
-  const {porG, gest} = planAggs(PLANTA);
+// Carga para el correo según la fuente elegida: 'datos' (hoja Datos) o '073' (stock 073, consolidador según Datos)
+function correoCarga(src){
+  const pl = PLANTA === 'Valdivia' ? 'va' : 'ma';
+  if (src !== '073'){
+    const {porG, gest} = planAggs(PLANTA);
+    const sel = aggPed(nRows()).filter(p => CHECKS[p.ped]).map(p => ({ped: p.ped, cli: p.cli, pais: p.paisd, cons: p.cons, ma: p.ma, va: p.va, f: p.fzp}));
+    return {porG, gest, sel, fLbl: 'Zarpe plan', fuente: 'hoja Datos'};
+  }
+  const porG = {}, gest = {};
+  const ng = ng073Data() || [];
+  ng.forEach(x => { if (x[pl] > 0) porG[x.cons] = (porG[x.cons] || 0) + x[pl]; });
+  const centro = PLANTA === 'Valdivia' ? '1802' : '1801', consDe = consIdx073();
+  STK.rows.forEach(r => {
+    if (r.centro !== centro || (r.alm !== '002' && r.alm !== '2') || esSemi(r)) return;
+    if (!(r.transp || r.nave || r.bk) || stkGrupo(r).g !== 'MAR' || stkEstado(r) !== 'GEST') return;
+    const c = consDe(r)[0];
+    gest[c] = (gest[c] || 0) + r.libre;
+  });
+  // Valparaíso viene con dos nombres en Datos: el correo usa uno para Por Gestionar y otro para Gestionado
+  const unir = (m, a, b) => { if (m[b]){ m[a] = (m[a] || 0) + m[b]; delete m[b]; } };
+  unir(porG, 'D&C VALPARAÍSO', 'PTO COLUMBO VAP');
+  unir(gest, 'PTO COLUMBO VAP', 'D&C VALPARAÍSO');
+  const sel = ng.filter(x => CHECKS[x.k] && x[pl] > 0).map(x => ({ped: x.ped, cli: x.dest || x.cli, pais: x.pais, cons: x.cons, ma: x.ma, va: x.va, f: x.fent}));
+  return {porG, gest, sel, fLbl: 'Fecha entrega', fuente: 'stock 073'};
+}
+function copyCorreo(src){
+  if (src === '073'){ if (!STK || !STK.rows) return toast('Sube el 073 primero'); }
+  else if (!DET) return toast('Sube el detalle primero');
+  const {porG, gest, sel, fLbl, fuente} = correoCarga(src);
   const P = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','D&C VALPARAÍSO']];
   const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP']];
   const nfe = n => nf0.format(Math.round(n));
   const td = 'border:1px solid #000;padding:3px 10px;';
   const th = td + 'background:#c9c9c9;font-weight:bold;text-align:center;';
   const stockPl = p => PLANTA === 'Valdivia' ? p.va : p.ma;
-  const sel = aggPed(nRows()).filter(p => CHECKS[p.ped]);
   let selT = 0;
   const porGSel = {};
   sel.forEach(p => { selT += stockPl(p); porGSel[p.cons] = (porGSel[p.cons] || 0) + stockPl(p); });
@@ -3728,9 +3758,10 @@ function copyCorreo(){
     usados.push(key); tp += t;
     t1 += `<tr><td style="${td}text-align:center">Por Gestionar</td><td style="${td}text-align:center">${lbl}</td><td style="${td}text-align:center">${nfe(t)}</td></tr>`;
   });
-  if (usarSel) Object.keys(porGSel).filter(k => !usados.includes(k)).forEach(k => {
-    tp += porGSel[k];
-    t1 += `<tr><td style="${td}text-align:center">Por Gestionar</td><td style="${td}text-align:center">${esc(k)}</td><td style="${td}text-align:center">${nfe(porGSel[k])}</td></tr>`;
+  const extraG = usarSel ? porGSel : (src === '073' ? porG : {});
+  Object.keys(extraG).filter(k => !usados.includes(k)).forEach(k => {
+    tp += extraG[k];
+    t1 += `<tr><td style="${td}text-align:center">Por Gestionar</td><td style="${td}text-align:center">${esc(k)}</td><td style="${td}text-align:center">${nfe(extraG[k])}</td></tr>`;
   });
   t1 += `<tr><td style="${td}font-weight:bold">Total Por Gestionar</td><td style="${td}"></td><td style="${td}text-align:center;font-weight:bold">${nfe(tp)}</td></tr>`;
   G.forEach(([lbl, key]) => { const t = gest[key] || 0; tg += t; t1 += `<tr><td style="${td}text-align:center">Gestionado</td><td style="${td}text-align:center">${lbl}</td><td style="${td}text-align:center">${nfe(t)}</td></tr>`; });
@@ -3746,8 +3777,8 @@ function copyCorreo(){
   t2 += `<tr><td style="${td}"></td><td style="${td}text-align:center;font-weight:bold">${nfe(sp)}</td><td style="${td}text-align:center;font-weight:bold">${nfe(sd)}</td><td style="${td}text-align:center;font-weight:bold">${nfe(sp - sd)}</td><td style="${td}text-align:center;font-weight:bold">${nfe((sp - sd) * CFG.tPlan)}</td></tr></table>`;
   let t3 = '';
   if (sel.length){
-    t3 = `<p style="font-family:Calibri,Arial,sans-serif;font-size:11pt"><b>• Carga autorizada a mover a consolidador:</b></p><table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt"><tr><td style="${th}">Pedido</td><td style="${th}">Cliente</td><td style="${th}">País</td><td style="${th}">Consolidador</td><td style="${th}">Stock ${PLANTA} (t)</td><td style="${th}">Zarpe plan</td></tr>`;
-    sel.forEach(p => { t3 += `<tr><td style="${td}">${esc(p.ped)}</td><td style="${td}">${esc(p.cli)}</td><td style="${td}">${esc(p.paisd)}</td><td style="${td}">${esc(p.cons)}</td><td style="${td}text-align:center">${fmt(PLANTA === 'Valdivia' ? p.va : p.ma)}</td><td style="${td}text-align:center">${fdate(p.fzp)}</td></tr>`; });
+    t3 = `<p style="font-family:Calibri,Arial,sans-serif;font-size:11pt"><b>• Carga autorizada a mover a consolidador:</b></p><table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt"><tr><td style="${th}">Pedido</td><td style="${th}">Cliente</td><td style="${th}">País</td><td style="${th}">Consolidador</td><td style="${th}">Stock ${PLANTA} (t)</td><td style="${th}">${fLbl}</td></tr>`;
+    sel.forEach(p => { t3 += `<tr><td style="${td}">${esc(p.ped)}</td><td style="${td}">${esc(p.cli)}</td><td style="${td}">${esc(p.pais)}</td><td style="${td}">${esc(p.cons)}</td><td style="${td}text-align:center">${fmt(stockPl(p))}</td><td style="${td}text-align:center">${fdate(p.f)}</td></tr>`; });
     t3 += `<tr><td style="${td}font-weight:bold" colspan="4">Total (${sel.length} pedidos)</td><td style="${td}text-align:center;font-weight:bold">${fmt(selT)}</td><td style="${td}"></td></tr></table>`;
   }
   // Demanda (simulador de la seccion Demanda)
@@ -3784,7 +3815,7 @@ function copyCorreo(){
     `<p><b>• Escenario actual de planta:</b></p>${t1}` +
     `<p><b>• Programa y despacho de planta:</b></p>${t2}${t3}${t4}${t5}</div>`;
   const plano = 'Estimados, buenas tardes\n\nSe adjuntan ' + nfe(tonAut) + ' toneladas autorizadas a mover a consolidador — Planta ' + PLANTA + '.\n\n(pega en el correo para ver las tablas con formato)';
-  const done = () => toast('Correo copiado: pégalo en Outlook/Gmail y las tablas llegan con formato');
+  const done = () => toast('Correo copiado (carga según ' + fuente + '): pégalo en Outlook/Gmail y las tablas llegan con formato');
   try {
     const item = new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plano], {type: 'text/plain'})});
     navigator.clipboard.write([item]).then(done, () => fallbackCopy(html, done));
@@ -4286,7 +4317,7 @@ function ng073Data(){
 const NG73_EST = {ENT: ['Con entrega', 'soon'], SINE: ['Sin entrega', ''], BLOQ: ['Bloqueado', 'bad']};
 const NG73_CERR = new Set();
 function ng73Toggle(p){ if (NG73_CERR.has(p)) NG73_CERR.delete(p); else NG73_CERR.add(p); renderNG073(); }
-function ng73All(){ const ps = [...new Set((ng073Data() || []).map(x => x.cons))]; if (NG73_CERR.size) NG73_CERR.clear(); else ps.forEach(p => NG73_CERR.add(p)); renderNG073(); }
+function ng73All(){ const ps = [...new Set(ng073Vista().map(x => x.cons))]; if (NG73_CERR.size) NG73_CERR.clear(); else ps.forEach(p => NG73_CERR.add(p)); renderNG073(); }
 function ng73Check(k){ if (CHECKS[k]) delete CHECKS[k]; else CHECKS[k] = 1; saveChecks(); renderNG073(); }
 function ng73CheckPais(p, on){ (ng073Data() || []).filter(x => x.cons === p).forEach(x => { if (on) CHECKS[x.k] = 1; else delete CHECKS[x.k]; }); saveChecks(); renderNG073(); }
 function ng73Reset(){
@@ -4294,13 +4325,23 @@ function ng73Reset(){
   Object.keys(CHECKS).forEach(k => { if (k.startsWith('X:')) delete CHECKS[k]; });
   saveChecks(); renderNG073();
 }
+let NG73_FC = '';
+function ng73Tab(c){ NG73_FC = c; renderNG073(); }
+function ng073Vista(){ const all = ng073Data() || []; return NG73_FC ? all.filter(x => x.cons === NG73_FC) : all; }
 function renderNG073(){
-  const d = ng073Data();
-  if (!d){ $('summary').innerHTML = ''; $('tbl').innerHTML = '<div class="empty">Sube el <b>073</b> para ver la carga no gestionada desde el stock.</div>'; return; }
+  const dAll = ng073Data();
+  if (!dAll){ $('summary').innerHTML = ''; $('tbl').innerHTML = '<div class="empty">Sube el <b>073</b> para ver la carga no gestionada desde el stock.</div>'; return; }
+  const consL = [...new Set(dAll.map(x => x.cons))];
+  if (NG73_FC && !consL.includes(NG73_FC)) NG73_FC = '';
+  const d = NG73_FC ? dAll.filter(x => x.cons === NG73_FC) : dAll;
+  const tabs = `<div class="subtabs" style="flex-basis:100%;margin-bottom:4px">` + [['', 'Todos']].concat(consL.map(c => [c, c])).map(([c, l]) => {
+    const t = (c ? dAll.filter(x => x.cons === c) : dAll).reduce((s, x) => s + x.tot, 0);
+    return `<button class="subtab ${NG73_FC === c ? 'active' : ''}" data-c="${esc(c)}" onclick="ng73Tab(this.dataset.c)">${esc(l)} <span class="cnt">${fmt(t)} t</span></button>`;
+  }).join('') + '</div>';
   let ma = 0, va = 0, ot = 0, te = 0;
   d.forEach(x => { ma += x.ma; va += x.va; ot += x.ot; te += x.tEnt; });
   const peds = new Set(d.map(x => x.ped)).size, marc = d.filter(x => CHECKS[x.k]).length;
-  $('summary').innerHTML = `<span>Pedidos: <b>${peds}</b></span><span>Maule: <b>${fmt(ma)} t</b></span><span>Valdivia: <b>${fmt(va)} t</b></span>` + (ot > 0.0005 ? `<span>Otros centros: <b>${fmt(ot)} t</b></span>` : '') +
+  $('summary').innerHTML = tabs + `<span>Pedidos: <b>${peds}</b></span><span>Maule: <b>${fmt(ma)} t</b></span><span>Valdivia: <b>${fmt(va)} t</b></span>` + (ot > 0.0005 ? `<span>Otros centros: <b>${fmt(ot)} t</b></span>` : '') +
     `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">Marcados: <b>${marc}/${d.length}</b> · con entrega ${fmt(te)} t · solo marítimo Maule/Valdivia, sin embarque/transporte/nave en 073, Datos ni 050, sin pedidos en P09, sin HSM ni semielaborado redirigido · consolidador según Datos (≈ = estimado por cliente o país) · 073 ${esc(STK.file || '')}</span>` +
     `<button class="btn" onclick="ng73All()">${NG73_CERR.size ? '▾ Abrir todo' : '▸ Cerrar todo'}</button><button class="btn" onclick="ng73Reset()">Reiniciar ✓</button>` +
     `<button class="btn" onclick="ng073Excel(true)"><b>⬇ Excel de marcados ✓</b></button><button class="btn" onclick="ng073Excel(false)">📗 Excel todo</button>`;
@@ -4325,14 +4366,14 @@ function renderNG073(){
   h += `<tr class="tot"><td colspan="8">Total</td><td class="num">${fmt(ma)}</td><td class="num">${fmt(va)}</td>${otC ? `<td class="num">${fmt(ot)}</td>` : ''}</tr></tbody></table>`;
   $('tbl').innerHTML = h;
 }
-function ng073Aoa(soloMarcados){
+function ng073Aoa(soloMarcados, vista){
   const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
-  (ng073Data() || []).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.dest || x.cli, x.fmTxt,
+  (vista ? ng073Vista() : (ng073Data() || [])).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.dest || x.cli, x.fmTxt,
     x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
 async function ng073Excel(soloMarcados){
-  const aoa = ng073Aoa(soloMarcados);
+  const aoa = ng073Aoa(soloMarcados, true);
   if (aoa.length <= 1) return toast(soloMarcados ? 'Marca ✓ los pedidos que quieres exportar' : 'No hay carga no gestionada en el 073');
   const wb = new ExcelJS.Workbook();
   addSheetTable(wb, soloMarcados ? 'No gestionada 073 marcados' : 'No gestionada 073', aoa, 98);
