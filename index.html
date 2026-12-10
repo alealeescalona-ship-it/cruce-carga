@@ -397,10 +397,10 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     </div></div>
     <div class="tblbox"><div id="tblPrio"></div></div>
     <div class="secttl">📌 Prioridades embarques (archivo 050)</div>
-    <p class="note">Del archivo 050: consolidador (Centro Destino) → nave; <b>clic en un consolidador</b> lo achica o lo abre. El <b>Stk Máximo se toma del corte documental de la hoja Datos</b> (corte − 2 días, fin de semana → viernes): primero por el mismo <b>n° de transporte</b> (col. A del 050) y si no, por la <b>misma nave</b> con el corte más cercano al esperado (hasta 12 días). <b>Si en Datos ese transporte va en otra nave, manda el 050</b> (<span class="pill warn">050 · otra nave en Datos</span>), igual que cuando no calza con Datos (<span class="pill warn">050</span>): corte documental = <b>fecha en destino + 2 días</b> y Stk Máximo = fecha en destino + 3. Pesos en planta topados al Peso Solicitud. <b>Doble clic en una nave</b> = ventana con cliente, pedido e ítem pendientes.</p>
+    <p class="note">Del archivo 050: consolidador (Centro Destino) → nave; <b>clic en un consolidador</b> lo achica o lo abre. El <b>corte documental se toma de la hoja Datos</b>: primero por el mismo <b>n° de transporte</b> (col. A del 050) y si no, por la <b>misma nave</b> con el corte más cercano al esperado (hasta 12 días). <b>Si en Datos ese transporte va en otra nave, manda el 050</b> (<span class="pill warn">050 · otra nave en Datos</span>), igual que cuando no calza con Datos (<span class="pill warn">050</span>): corte documental = <b>fecha en destino + 2 días</b>. <b>Stk Máximo = corte documental − 1 día</b> (fin de semana → viernes). Pesos en planta topados al Peso Solicitud. <b>Doble clic en una nave</b> = ventana con cliente, pedido e ítem pendientes.</p>
     <div class="tblbox"><div id="tblPrio050"></div></div>
     <div class="secttl">📋 Carga pendiente por embarque (050)</div>
-    <p class="note">Por transporte del 050: <b>pendiente = solicitado − (en tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)</b>, en unidades y en toneladas (no se descuentan P09 ni otros centros). Ordenado por consolidador → <b>fecha de corte documental</b> → nave (con total por nave). Corte = Datos (por transporte o nave) o, si no calza, fecha en destino + 2 (marca "050"); Stk Máximo igual que en prioridades. <b>Los embarques con corte ya pasado no se muestran.</b> <b>Clic en un consolidador</b> lo achica · <b>doble clic en un transporte</b> = de dónde se descuenta y sus pedidos.</p>
+    <p class="note">Por transporte del 050: <b>pendiente = solicitado − (en tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)</b>, en unidades y en toneladas (no se descuentan P09 ni otros centros). Ordenado por consolidador → <b>fecha de corte documental</b> → nave (con total por nave). Corte = Datos (por transporte o nave) o, si no calza, fecha en destino + 2 (marca "050"); Stk Máximo = corte − 1 día, igual que en prioridades 050. <b>Los embarques con corte ya pasado no se muestran.</b> <b>Clic en un consolidador</b> lo achica · <b>doble clic en un transporte</b> = de dónde se descuenta y sus pedidos.</p>
     <div class="ctrl"><div class="filters">
       <select id="fPend050" onchange="renderPend050()">
         <option value="p">Solo transportes con pendiente</option>
@@ -1748,6 +1748,15 @@ function ingest050(aoa, fname){
   E050 = {file: fname, fecha: m ? m[1] : dateToISO(new Date()), rows};
 }
 // Stk max del 050: Fecha en Destino + 3 dias; si cae sabado/domingo se deja el viernes
+// Stk Máximo de las prioridades 050: corte documental − 1 día; si cae sábado/domingo se deja el viernes
+function stkCorte1(cISO){
+  if (!cISO || cISO.length < 10) return '';
+  const d = isoToDate(cISO);
+  d.setDate(d.getDate() - 1);
+  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
+  else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
+  return dateToISO(d);
+}
 function stkMax050(fISO){
   if (!fISO || fISO.length < 10) return '';
   const d = isoToDate(fISO);
@@ -1871,11 +1880,11 @@ function prio050Data(){
     if (tr && !o.trs.includes(tr)) o.trs.push(tr);
   });
   const list = Object.values(map);
-  // Con corte de Datos: Stk Maximo = corte - 2. Solo con el 050 (sin calce o con otra nave en Datos):
-  // corte documental = fecha en destino + 2 y Stk Maximo = fecha en destino + 3 (regla 050)
+  // Corte documental: el de Datos; solo con el 050 (sin calce o con otra nave en Datos) = fecha en destino + 2.
+  // Stk Maximo = corte documental - 1 dia (pedido del usuario)
   list.forEach(x => {
     x.corte = x.fcdDet || corte050(x.fdest);
-    x.stk = x.fcdDet ? stkMax(x.fcdDet) : stkMax050(x.fdest);
+    x.stk = stkCorte1(x.corte);
   });
   list.sort((a, b) => (a.cons + a.corte + a.nave).localeCompare(b.cons + b.corte + b.nave));
   return list;
@@ -1918,7 +1927,7 @@ function pend050Data(){
   const hoy = dateToISO(new Date());
   const list = Object.values(map).filter(o => {
     o.corte = o.fcd || corte050(o.fdest);
-    o.stk = o.fcd ? stkMax(o.fcd) : stkMax050(o.fdest);
+    o.stk = stkCorte1(o.corte);
     return !o.corte || o.corte >= hoy;
   });
   // diferencias de redondeo de pocos kilos entre el peso solicitado y el del stock no cuentan como pendiente
@@ -3925,11 +3934,11 @@ function copyCorreo(src){
   const priosC = usa050 ? prio050Data() : (DET ? prioData() : []);
   if (priosC.length){
     t5 = `<p style="font-family:Calibri,Arial,sans-serif;font-size:11pt">No olvidar <b>prioridades</b>:</p>` +
-      `<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt"><tr><td style="${th}">Consolidador</td><td style="${th}">${usa050 ? 'Fecha en destino' : 'Corte doc.'}</td><td style="${th}">Stk Máximo</td><td style="${th}">Nave</td><td style="${th}">Maule t</td><td style="${th}">Valdivia t</td></tr>`;
+      `<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt"><tr><td style="${th}">Consolidador</td><td style="${th}">Corte doc.</td><td style="${th}">Stk Máximo</td><td style="${th}">Nave</td><td style="${th}">Maule t</td><td style="${th}">Valdivia t</td></tr>`;
     priosC.forEach(x => {
       const u = urgency(x.stk);
       const stkStyle = u === 'bad' ? 'background:#dc1e1e;color:#fff;font-weight:bold;' : (u === 'warn' ? 'background:#f5c26b;font-weight:bold;' : (u === 'soon' ? 'background:#fef08a;font-weight:bold;' : ''));
-      t5 += `<tr><td style="${td}">${esc(x.cons)}</td><td style="${td}text-align:center">${fdate(usa050 ? x.fdest : x.fcd)}</td><td style="${td}text-align:center;${stkStyle}">${fdate(x.stk)}</td><td style="${td}"><b>${esc(x.nave)}</b></td><td style="${td}text-align:center">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td style="${td}text-align:center">${x.va > 0 ? fmt(x.va) : '—'}</td></tr>`;
+      t5 += `<tr><td style="${td}">${esc(x.cons)}</td><td style="${td}text-align:center">${fdate(usa050 ? x.corte : x.fcd)}</td><td style="${td}text-align:center;${stkStyle}">${fdate(x.stk)}</td><td style="${td}"><b>${esc(x.nave)}</b></td><td style="${td}text-align:center">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td style="${td}text-align:center">${x.va > 0 ? fmt(x.va) : '—'}</td></tr>`;
     });
     t5 += '</table>';
   }
@@ -4685,10 +4694,10 @@ function renderPrio050(){
     let h = `<div class="note" style="padding:10px 10px 0">Archivo <b>${esc(E050.file)}</b> · ${E050.rows.length} ítems · ${nCon} ${nCon === 1 ? 'nave' : 'naves'} con corte de Datos` +
       (nOtra ? ` · <b>${nOtra} con otra nave en Datos</b> (manda el 050)` : '') +
       (nSin ? ` · <b>${nSin} sin calce en Datos</b>` : '') +
-      ((nOtra || nSin) ? ' · con solo el 050: corte = fecha en destino + 2 y Stk Máx = fecha en destino + 3' : '') +
+      ((nOtra || nSin) ? ' · con solo el 050: corte = fecha en destino + 2' : '') + ' · <b>Stk Máx = corte doc. − 1 día</b> (fin de semana → viernes)' +
       (DET && !DET.cortes ? ' · <b>vuelve a subir el detalle de hoy para calzar más transportes</b>' : '') +
       (DET && DET.cortes && !DET.cortes.trNv ? ' · <b>vuelve a subir el detalle de hoy para comparar las naves</b>' : '') + '</div>';
-    h += '<table><thead><tr><th>Consolidador / Nave</th><th>Fecha en destino (050)</th><th>Corte doc.</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
+    h += '<table><thead><tr><th>Consolidador / Nave</th><th>Corte doc.</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
     // grupos por consolidador desplegables (clic en la fila del consolidador)
     const grupos = [];
     list.forEach(x => { let g = grupos.find(y => y.cons === x.cons); if (!g){ g = {cons: x.cons, rows: []}; grupos.push(g); } g.rows.push(x); });
@@ -4698,20 +4707,20 @@ function renderPrio050(){
       g.rows.forEach(x => { sm += x.ma; sv += x.va; sp += x.tp; sr += x.tr; });
       tm += sm; tv += sv; tp += sp; trr += sr;
       const abierto = !P050C_CERR.has(g.cons);
-      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="p050ConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="5"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(sm)}</b></td><td class="num"><b>${fmt(sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
+      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="p050ConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(sm)}</b></td><td class="num"><b>${fmt(sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
       if (!abierto) return;
       g.rows.forEach(x => {
         const up = urgPill(urgency(x.stk));
         let srcTip, srcPill;
-        if (x.stkSrc === 'tr'){ srcTip = 'Mismo n° de transporte en la hoja Datos: corte ' + fdate(x.fcdDet) + ' − 2 días'; srcPill = '<span class="pill ok" title="' + srcTip + '">Datos · transporte</span>'; }
-        else if (x.stkSrc === 'nave'){ srcTip = 'Misma nave en la hoja Datos (corte más cercano al esperado): ' + fdate(x.fcdDet) + ' − 2 días'; srcPill = '<span class="pill ok" title="' + srcTip + '">Datos · nave</span>'; }
-        else if (x.stkSrc === '050n'){ srcTip = 'En Datos este transporte va en ' + (x.naveDatos || 'otra nave') + ': se usa el 050 (corte = fecha en destino + 2, Stk Máx = fecha en destino + 3)'; srcPill = '<span class="pill warn" title="' + esc(srcTip) + '">050 · otra nave en Datos</span>'; }
-        else { srcTip = 'No calza con la hoja Datos: corte = fecha en destino + 2, Stk Máx = fecha en destino + 3'; srcPill = '<span class="pill warn" title="' + srcTip + '">050</span>'; }
+        if (x.stkSrc === 'tr'){ srcTip = 'Mismo n° de transporte en la hoja Datos: corte ' + fdate(x.fcdDet) + ' − 1 día'; srcPill = '<span class="pill ok" title="' + srcTip + '">Datos · transporte</span>'; }
+        else if (x.stkSrc === 'nave'){ srcTip = 'Misma nave en la hoja Datos (corte más cercano al esperado): ' + fdate(x.fcdDet) + ' − 1 día'; srcPill = '<span class="pill ok" title="' + srcTip + '">Datos · nave</span>'; }
+        else if (x.stkSrc === '050n'){ srcTip = 'En Datos este transporte va en ' + (x.naveDatos || 'otra nave') + ': se usa el 050 (corte = fecha en destino ' + fdate(x.fdest) + ' + 2; Stk Máx = corte − 1)'; srcPill = '<span class="pill warn" title="' + esc(srcTip) + '">050 · otra nave en Datos</span>'; }
+        else { srcTip = 'No calza con la hoja Datos: corte = fecha en destino ' + fdate(x.fdest) + ' + 2; Stk Máx = corte − 1'; srcPill = '<span class="pill warn" title="' + srcTip + '">050</span>'; }
         const corteCell = x.fcdDet ? '<b>' + fdate(x.fcdDet) + '</b>' : `<span title="Fecha en destino + 2 días (050)">${fdate(x.corte)} <span class="cli" style="font-size:10px">050</span></span>`;
-        h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td style="padding-left:30px"><b>${esc(x.nave)}</b>${x.stkSrc === '050n' ? `<span class="cli" style="display:block;font-size:11px">Datos: ${esc(x.naveDatos)}</span>` : ''}</td><td class="mono">${fdate(x.fdest)}</td><td class="mono">${corteCell}</td><td><span class="${up.cls} mono" title="${esc(srcTip)}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
+        h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td style="padding-left:30px"><b>${esc(x.nave)}</b>${x.stkSrc === '050n' ? `<span class="cli" style="display:block;font-size:11px">Datos: ${esc(x.naveDatos)}</span>` : ''}</td><td class="mono">${corteCell}</td><td><span class="${up.cls} mono" title="${esc(srcTip)}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
       });
     });
-    h += `<tr class="tot"><td colspan="5">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr></tbody></table>`;
+    h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr></tbody></table>`;
     $('tblPrio050').innerHTML = h;
   }
   const sia = siamesData();
@@ -5136,8 +5145,8 @@ function buildExport(){
     }
   }
   if (E050){
-    out['Prioridades 050'] = [['Consolidador','Nave','Fecha en destino','Corte doc','Stk Maximo','Alerta','Origen fecha','Maule t','Valdivia t','Formato','Pila t','Rollo t','Pedidos']]
-      .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.corte || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr), x.peds.join(', ')]));
+    out['Prioridades 050'] = [['Consolidador','Nave','Corte doc','Stk Maximo','Alerta','Origen fecha','Maule t','Valdivia t','Formato','Pila t','Rollo t','Pedidos']]
+      .concat(prio050Data().map(x => [x.cons, x.nave, x.corte || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr), x.peds.join(', ')]));
     const pe = pend050Aoa();
     if (pe.length > 1) out['Pendiente 050'] = pe;
     if (E050.rows.length && E050.rows[0].ce !== undefined){
@@ -5398,9 +5407,9 @@ function exportPDF(){
     sections = [];
     if (DET) sections.push(['Prioridades naves (Stk Máximo = corte doc − 2 días, fin de semana → viernes)', prioAoa()]);
     if (E050){
-      sections.push(['Prioridades embarques 050 (con corte de Datos: Stk Máx = corte − 2; solo 050 u otra nave en Datos: corte = destino + 2, Stk Máx = destino + 3)',
-        [['Consolidador','Nave','Fecha destino','Corte doc','Stk Máximo','Alerta','Origen','Maule t','Valdivia t','Formato','Pila t','Rollo t']]
-          .concat(prio050Data().map(x => [x.cons, x.nave, x.fdest, x.corte || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr)]))]);
+      sections.push(['Prioridades embarques 050 (Stk Máx = corte doc − 1 día; solo 050 u otra nave en Datos: corte = destino + 2)',
+        [['Consolidador','Nave','Corte doc','Stk Máximo','Alerta','Origen','Maule t','Valdivia t','Formato','Pila t','Rollo t']]
+          .concat(prio050Data().map(x => [x.cons, x.nave, x.corte || '', x.stk, alertaTxt(urgency(x.stk)), p050SrcTxt(x), r3(x.ma), r3(x.va), fmtTxt(x), r3(x.tp), r3(x.tr)]))]);
       const peP = pend050Aoa();
       if (peP.length > 1) sections.push(['Carga pendiente por embarque (050): solicitado − (tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)', peP]);
       const siaP = siamesData();
