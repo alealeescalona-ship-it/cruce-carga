@@ -399,7 +399,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <p class="note">Del archivo 050: consolidador (Centro Destino) → nave; <b>clic en un consolidador</b> lo achica o lo abre. El <b>Stk Máximo se toma del corte documental de la hoja Datos</b> (corte − 2 días, fin de semana → viernes): primero por el mismo <b>n° de transporte</b> (col. A del 050) y si no, por la <b>misma nave</b> con el corte más cercano al esperado (hasta 12 días). <b>Si en Datos ese transporte va en otra nave, manda el 050</b> (<span class="pill warn">050 · otra nave en Datos</span>), igual que cuando no calza con Datos (<span class="pill warn">050</span>): corte documental = <b>fecha en destino + 2 días</b> y Stk Máximo = fecha en destino + 3. Pesos en planta topados al Peso Solicitud. <b>Doble clic en una nave</b> = ventana con cliente, pedido e ítem pendientes.</p>
     <div class="tblbox"><div id="tblPrio050"></div></div>
     <div class="secttl">📋 Carga pendiente por embarque (050)</div>
-    <p class="note">Por transporte del 050: <b>pendiente = solicitado − (en tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)</b>, en unidades y en toneladas (no se descuentan P09 ni otros centros). Ordenado por consolidador → nave; <b>clic en un consolidador</b> lo achica · <b>doble clic en un transporte</b> = de dónde se descuenta y sus pedidos.</p>
+    <p class="note">Por transporte del 050: <b>pendiente = solicitado − (en tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)</b>, en unidades y en toneladas (no se descuentan P09 ni otros centros). Ordenado por consolidador → <b>fecha de corte documental</b> → nave (con total por nave). Corte = Datos (por transporte o nave) o, si no calza, fecha en destino + 2 (marca "050"); Stk Máximo igual que en prioridades. <b>Los embarques con corte ya pasado no se muestran.</b> <b>Clic en un consolidador</b> lo achica · <b>doble clic en un transporte</b> = de dónde se descuenta y sus pedidos.</p>
     <div class="ctrl"><div class="filters">
       <select id="fPend050" onchange="renderPend050()">
         <option value="p">Solo transportes con pendiente</option>
@@ -1880,12 +1880,14 @@ let PEND_LIST = [];
 function pend050Data(){
   if (!E050 || !E050.rows.length) return null;
   if (E050.rows[0].dx === undefined) return 'viejo';
-  const map = {};
+  const map = {}, idx = DET ? detPrioIdx() : null;
   E050.rows.forEach(r => {
     const trK = String(r.ntr || '').replace(/^0+/, '');
     const k = r.cons + '||' + r.nave + '||' + (trK || 'sin transporte');
-    const o = map[k] || (map[k] = {k, cons: r.cons, nave: r.nave, ntr: trK, fdest: r.fdest, clis: [], uSol: 0, tSol: 0, uDesc: 0, tDesc: 0, dx: {}, rows: []});
+    const o = map[k] || (map[k] = {k, cons: r.cons, nave: r.nave, ntr: trK, fdest: r.fdest, fcd: null, clis: [], uSol: 0, tSol: 0, uDesc: 0, tDesc: 0, dx: {}, rows: []});
     if (r.fdest && (!o.fdest || r.fdest < o.fdest)) o.fdest = r.fdest;
+    const inf = p050Info(r, idx);
+    if (inf.fcd && (!o.fcd || inf.fcd < o.fcd)) o.fcd = inf.fcd;
     if (r.cli && !o.clis.includes(r.cli)) o.clis.push(r.cli);
     const uS = Math.round(r.uniSol || 0), tS = r3(r.sol || 0);
     let ud = 0, td = 0;
@@ -1897,10 +1899,17 @@ function pend050Data(){
     o.uSol += uS; o.tSol = r3(o.tSol + tS); o.uDesc += uD; o.tDesc = r3(o.tDesc + tD);
     o.rows.push({ped: r.ped, cli: r.cli, uS, tS, uD, tD});
   });
-  const list = Object.values(map);
+  // corte documental: Datos (transporte o nave) y si no, fecha en destino + 2; Stk Máximo igual que en prioridades 050.
+  // Los embarques cuyo corte ya pasó no se muestran.
+  const hoy = dateToISO(new Date());
+  const list = Object.values(map).filter(o => {
+    o.corte = o.fcd || corte050(o.fdest);
+    o.stk = o.fcd ? stkMax(o.fcd) : stkMax050(o.fdest);
+    return !o.corte || o.corte >= hoy;
+  });
   // diferencias de redondeo de pocos kilos entre el peso solicitado y el del stock no cuentan como pendiente
   list.forEach(o => { o.uPend = Math.max(0, o.uSol - o.uDesc); o.tPend = r3(o.tSol - o.tDesc); if (o.tPend < 0.05) o.tPend = 0; });
-  list.sort((a, b) => a.cons.localeCompare(b.cons) || a.nave.localeCompare(b.nave) || (a.fdest || '').localeCompare(b.fdest || '') || a.ntr.localeCompare(b.ntr));
+  list.sort((a, b) => a.cons.localeCompare(b.cons) || (a.corte || '9999').localeCompare(b.corte || '9999') || a.nave.localeCompare(b.nave) || a.ntr.localeCompare(b.ntr));
   return list;
 }
 const PEND_CERR = new Set();
@@ -1921,7 +1930,10 @@ function renderPend050(){
   if (!list.length){ el.innerHTML = '<div class="empty">Ningún transporte del 050 tiene carga pendiente ✅</div>'; return; }
   const celdas = s => `<td class="num">${nf0.format(s.uSol)}</td><td class="num">${s.uPend > 0 ? '<span class="neg"><b>' + nf0.format(s.uPend) + '</b></span>' : '<span class="z">0</span>'}</td>` +
     `<td class="num">${fmt(s.tSol)}</td><td class="num">${s.tPend > 0.0005 ? '<span class="neg"><b>' + fmt(s.tPend) + '</b></span>' : '<span class="z">0</span>'}</td>`;
-  let h = '<table><thead><tr><th>Consolidador / Nave</th><th>Transporte</th><th>Fecha en destino</th><th>Cliente</th><th class="num">Unid. sol.</th><th class="num">Unid. pend.</th><th class="num">Ton sol.</th><th class="num">Ton pend.</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Consolidador / Nave</th><th>Transporte</th><th>Fecha en destino</th><th>Corte doc.</th><th>Stk Máximo</th><th>Cliente</th><th class="num">Unid. sol.</th><th class="num">Unid. pend.</th><th class="num">Ton sol.</th><th class="num">Ton pend.</th></tr></thead><tbody>';
+  const sumS = rows => { const S = {uSol: 0, uPend: 0, tSol: 0, tPend: 0}; rows.forEach(o => { S.uSol += o.uSol; S.uPend += o.uPend; S.tSol = r3(S.tSol + o.tSol); S.tPend = r3(S.tPend + o.tPend); }); return S; };
+  const stkH = f => { const up = urgPill(urgency(f)); return f ? `<span class="${up.cls} mono"><b>${fdate(f)}</b>${up.mark}</span>` : '—'; };
+  const corteH = o => o.corte ? `<span class="mono">${fdate(o.corte)}</span>${o.fcd ? '' : ' <span class="cli" title="Sin calce en Datos: fecha en destino + 2">050</span>'}` : '—';
   const grupos = [];
   list.forEach(o => { let g = grupos.find(y => y.cons === o.cons); if (!g){ g = {cons: o.cons, rows: []}; grupos.push(g); } g.rows.push(o); });
   const T = {uSol: 0, uPend: 0, tSol: 0, tPend: 0};
@@ -1931,12 +1943,21 @@ function renderPend050(){
     T.uSol += S.uSol; T.uPend += S.uPend; T.tSol = r3(T.tSol + S.tSol); T.tPend = r3(T.tPend + S.tPend);
     const naves = new Set(g.rows.map(o => o.nave)).size;
     const abierto = !PEND_CERR.has(g.cons);
-    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="pendConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${naves} ${naves === 1 ? 'nave' : 'naves'} · ${g.rows.length} transportes</span></td>${celdas(S)}</tr>`;
+    h += `<tr class="grp lv2 ${abierto ? '' : 'closed'}" onclick="pendConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="6"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${naves} ${naves === 1 ? 'nave' : 'naves'} · ${g.rows.length} transportes</span></td>${celdas(S)}</tr>`;
+    let navAct = null;
     if (abierto) g.rows.forEach(o => {
-      h += `<tr class="det" style="cursor:pointer" title="Doble clic: de dónde se descuenta y sus pedidos" ondblclick="pend050Modal(this.dataset.k)" data-k="${esc(o.k)}"><td style="padding-left:30px"><b>${esc(o.nave) || '—'}</b></td><td class="mono">${esc(o.ntr) || '—'}</td><td class="mono">${fdate(o.fdest)}</td><td>${esc(o.clis[0] || '')}${o.clis.length > 1 ? ' <span class="cli">+' + (o.clis.length - 1) + '</span>' : ''}</td>${celdas(o)}</tr>`;
+      const nk = o.nave + '|' + o.corte;
+      if (nk !== navAct){
+        navAct = nk;
+        const nr = g.rows.filter(y => y.nave + '|' + y.corte === nk);
+        const fd = nr.reduce((m, y) => y.fdest && (!m || y.fdest < m) ? y.fdest : m, '');
+        const sk = nr.reduce((m, y) => y.stk && (!m || y.stk < m) ? y.stk : m, '');
+        h += `<tr class="grp lv3"><td colspan="2" style="padding-left:24px">🚢 <b>${esc(o.nave) || '—'}</b> <span class="cnt">· ${nr.length} ${nr.length === 1 ? 'transporte' : 'transportes'}</span></td><td class="mono">${fdate(fd)}</td><td>${corteH(o)}</td><td>${stkH(sk)}</td><td class="cli">total nave</td>${celdas(sumS(nr))}</tr>`;
+      }
+      h += `<tr class="det" style="cursor:pointer" title="Doble clic: de dónde se descuenta y sus pedidos" ondblclick="pend050Modal(this.dataset.k)" data-k="${esc(o.k)}"><td style="padding-left:44px"></td><td class="mono">${esc(o.ntr) || '—'}</td><td class="mono">${fdate(o.fdest)}</td><td>${corteH(o)}</td><td>${stkH(o.stk)}</td><td>${esc(o.clis[0] || '')}${o.clis.length > 1 ? ' <span class="cli">+' + (o.clis.length - 1) + '</span>' : ''}</td>${celdas(o)}</tr>`;
     });
   });
-  h += `<tr class="tot"><td colspan="4">Total (${list.length} transportes)</td>${celdas(T)}</tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="6">Total (${list.length} transportes)</td>${celdas(T)}</tr></tbody></table>`;
   el.innerHTML = h;
 }
 function pend050Modal(k){
@@ -1966,9 +1987,9 @@ function pend050Modal(k){
 }
 function pend050Aoa(){
   const data = pend050Data();
-  const aoa = [['Consolidador','Nave','Transporte','Fecha en destino','Cliente','Unid sol','Unid descontadas','Unid pend','Ton sol','Ton descontadas','Ton pend']];
+  const aoa = [['Consolidador','Nave','Transporte','Fecha en destino','Corte doc','Origen corte','Stk Maximo','Cliente','Unid sol','Unid descontadas','Unid pend','Ton sol','Ton descontadas','Ton pend']];
   if (!data || data === 'viejo') return aoa;
-  data.forEach(o => aoa.push([o.cons, o.nave, o.ntr, o.fdest, o.clis.join(' / '), o.uSol, o.uDesc, o.uPend, r3(o.tSol), r3(o.tDesc), r3(o.tPend)]));
+  data.forEach(o => aoa.push([o.cons, o.nave, o.ntr, o.fdest, o.corte, o.fcd ? 'Datos' : '050 (destino + 2)', o.stk, o.clis.join(' / '), o.uSol, o.uDesc, o.uPend, r3(o.tSol), r3(o.tDesc), r3(o.tPend)]));
   return aoa;
 }
 function siamesData(){
