@@ -1127,7 +1127,7 @@ async function handleFiles(files){
           encontrados.push(n82.n > 0
             ? `0782: ${n82.n} despachos al historial (${Object.keys(n82.porCons).sort().map(c => c + ' ' + n82.porCons[c]).join(' · ')})`
             : '0782 reconocido pero con 0 despachos útiles (revisa Fe.contab., Ce. 1801/1802, Cantidad y el Centro destino)');
-        } else if (heads.includes('pedido sap') && heads.includes('nave') && heads.includes('consolidador')){
+        } else if ((() => { const hD = aoa[0].map(normD); return hD.includes('pedido sap') && hD.includes('nave') && hD.includes('consolidador'); })()){
           ingestDetalle(aoa, f.name);
           const dg = DET.diag;
           encontrados.push(`detalle (${dg.filas} filas · ${dg.maritimas} marítimas · ${dg.rows} con stock en planta · ${dg.riesgo} embarques pendientes · ${dg.cortes} transportes con corte)` +
@@ -1163,11 +1163,13 @@ async function handleFiles(files){
   toast(msgs.join(' · '));
 }
 
+// Encabezados de la hoja Datos: el archivo nuevo los trae con guion bajo (pedido_sap, Fecha_Corte_Documental…)
+const normD = s => norm(s).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
 function ingestDetalle(aoa, fname){
-  const heads = aoa[0].map(norm);
+  const heads = aoa[0].map(normD);
   const ix = {};
   heads.forEach((h, i) => { if (!(h in ix)) ix[h] = i; });
-  const col = n => ix[n] !== undefined ? ix[n] : -1;
+  const col = n => ix[n] !== undefined ? ix[n] : (ix[n + ' sap'] !== undefined ? ix[n + ' sap'] : -1);
   const C = {
     cat: col('categoria tipo traslado'), et: col('embarque teorico'), st: col('status sm'),
     ped: col('pedido sap'), pos: col('posicion'), cli: col('nombre solicitante'),
