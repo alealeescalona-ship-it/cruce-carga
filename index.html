@@ -1128,7 +1128,10 @@ async function handleFiles(files){
             ? `0782: ${n82.n} despachos al historial (${Object.keys(n82.porCons).sort().map(c => c + ' ' + n82.porCons[c]).join(' · ')})`
             : '0782 reconocido pero con 0 despachos útiles (revisa Fe.contab., Ce. 1801/1802, Cantidad y el Centro destino)');
         } else if (heads.includes('pedido sap') && heads.includes('nave') && heads.includes('consolidador')){
-          ingestDetalle(aoa, f.name); encontrados.push('detalle');
+          ingestDetalle(aoa, f.name);
+          const dg = DET.diag;
+          encontrados.push(`detalle (${dg.filas} filas · ${dg.maritimas} marítimas · ${dg.rows} con stock en planta · ${dg.riesgo} embarques pendientes · ${dg.cortes} transportes con corte)` +
+            (dg.faltan.length ? ` ⚠️ NO ENCONTRÉ las columnas: ${dg.faltan.join(', ')}` : '') + (!dg.maritimas ? ' ⚠️ 0 filas marítimas: revisa "Categoria Tipo Traslado"' : ''));
         } else if (heads.includes('lote') && heads.includes('cmv') && heads.includes('cantidad')){
           ingest078(aoa, f.name, sapNuevoEnTanda); sapNuevoEnTanda = false; encontrados.push('078');
         } else if (heads.includes('ot') && heads.includes('zona') && heads.includes('nombre_origen')){
@@ -1309,6 +1312,12 @@ function ingestDetalle(aoa, fname){
   saldos.sort((a, b) => (a.sem + a.nave).localeCompare(b.sem + b.nave));
   DET = {file: fname, corte: m ? m[1] : dateToISO(new Date()), rows: rows, alert: alert, falta: falta, ready: ready, saldos: saldos, riesgo: riesgoRows,
     cortes: {tr: cortesTr, nv: cortesNv, trNv: cortesTrNv}};
+  // Diagnóstico para el mensaje de subida: columnas clave que no se encontraron y cuántas filas se leyeron
+  const CLAVES = {cat: 'Categoria Tipo Traslado', et: 'Embarque Teorico', st: 'Status SM', pos: 'Posicion', cli: 'Nombre Solicitante', paisd: 'Nombre Pais Destinatario',
+    ma: 'Maule', va: 'Valdivia', cons: 'Consolidador', fcd: 'Fecha Corte Documental', fzp: 'Fecha Zarpe Plan', ntr: 'N Transporte', ent2: 'Entrega', ncont: 'N Contenedores'};
+  const faltan = Object.keys(CLAVES).filter(k => C[k] < 0).map(k => CLAVES[k]);
+  const maritimas = aoa.slice(1).filter(a => a && C.cat >= 0 && /MARITIM/i.test(String(a[C.cat] || ''))).length;
+  DET.diag = {filas: aoa.length - 1, maritimas, rows: rows.length, riesgo: riesgoRows.length, cortes: Object.keys(cortesTr).length, faltan};
   // Datos disponible otra vez: Planificación vuelve a tomar la carga de la hoja Datos
   PLAN_SRC = 'datos';
   try { localStorage.setItem('crucePlanSrc', 'datos'); } catch(e){}
