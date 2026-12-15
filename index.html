@@ -1230,10 +1230,12 @@ function ingestDetalle(aoa, fname){
     // Alerta: stock repartido entre consolidadores (independiente del stock en planta)
     let tieneCons = false;
     CONS_COLS.forEach(([k]) => { if (C[k] >= 0 && numv(a[C[k]]) > 0) tieneCons = true; });
-    if (tieneCons){
+    // Solo embarques reales PENDIENTES: lo ya zarpado ("Contabilizado") deja saldos que no son stock repartido,
+    // y el embarque teórico (TBN) aún no tiene nave asignada
+    if (tieneCons && String(a[C.st] || '').trim() === 'Pendiente' && String(a[C.et] || '').trim() !== 'SI'){
       const pedA = String(a[C.ped] || '');
       const o = alertMap[pedA] || (alertMap[pedA] = {ped: pedA, cli: String(a[C.cli] || ''), paisd: String(a[C.paisd] || ''),
-        cons: String(a[C.cons] || ''), nave: String(a[C.nave] || ''), fzp: dstr(a[C.fzp]), et: String(a[C.et] || '').trim(),
+        cons: String(a[C.cons] || ''), nave: String(a[C.nave] || ''), fzp: dstr(a[C.fzp]), et: 'NO',
         s: {}});
       CONS_COLS.forEach(([k, lbl]) => { if (C[k] >= 0){ const v = numv(a[C[k]]); if (v > 0) o.s[lbl] = r3((o.s[lbl] || 0) + v); } });
     }
