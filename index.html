@@ -473,9 +473,15 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
         <button class="subtab active" id="pl_Maule" onclick="setPlanta('Maule')">Maule</button>
         <button class="subtab" id="pl_Valdivia" onclick="setPlanta('Valdivia')">Valdivia</button>
       </div>
+      <div class="subtabs">
+        <span style="font-weight:700;padding:0 6px">Carga desde:</span>
+        <button class="subtab" id="psrc_datos" onclick="setPlanSrc('datos')" title="Hoja Datos del detalle de cartulinas">Datos</button>
+        <button class="subtab" id="psrc_073" onclick="setPlanSrc('073')" title="Stock 073 (cuando la información de Datos no está disponible)">073</button>
+      </div>
       <span class="cfg spacer" style="margin:0;border:0;box-shadow:none;padding:0 4px">⚙️ t/UT plan <input type="number" id="cfgPlan" step="0.5" min="1" onchange="cfgChange()"> · t/UT desp <input type="number" id="cfgDesp" step="0.5" min="1" onchange="cfgChange()"></span>
     </div></div>
     <div class="secttl">Carga por consolidador — stock <span id="plName1"></span></div>
+    <p class="note" id="plan1Note" style="display:none"></p>
     <div class="tblbox"><div id="tblPlan1"></div></div>
     <div class="secttl closed">🚚 Programa transporte del día (OT-GDE, zona 1)</div>
     <p class="note" id="transNote" style="display:none"></p>
@@ -2145,9 +2151,50 @@ function despUTPl(pl, code){
   if (!plantaHasSap(pl)) return null;
   return (SAP.byPl[pl][code] || 0) / CFG.tDesp;
 }
-function planAggs(pl){
+function planAggsDatos(pl){
   const v = pl === 'Valdivia' ? (r => r.va) : (r => r.ma);
   return {porG: sumBy(nRows(), r => r.cons, v), gest: sumBy(gPend(), r => r.cons, v)};
+}
+// Fuente de la carga de Planificación: 'datos' (hoja Datos) o '073' (stock 073, cuando Datos no está disponible)
+let PLAN_SRC = (() => { try { return localStorage.getItem('crucePlanSrc') === '073' ? '073' : 'datos'; } catch(e){ return 'datos'; } })();
+function setPlanSrc(s){
+  PLAN_SRC = s;
+  try { localStorage.setItem('crucePlanSrc', s); } catch(e){}
+  renderPlan();
+}
+function planAggs(pl){
+  return PLAN_SRC === '073' && STK && STK.rows ? agg073(pl) : planAggsDatos(pl);
+}
+// Carga desde el 073: por gestionar = No gestionada 073 (marítimo, sin embarque en 073/Datos/050, sin HSM, SEMI ni pedidos en P09)
+// y gestionado = stock 002 marítimo con embarque vigente; sin pedidos de más de 2 meses (mes del n° de pedido OE0MMA).
+const PLAN073_MESES = 2;
+function plan073Lim(){
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - PLAN073_MESES);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function agg073(pl){
+  const lim = plan073Lim();
+  const reciente = ped => { const ym = pedYM(ped); return !ym || ym.key >= lim; };
+  const k = pl === 'Valdivia' ? 'va' : 'ma';
+  const porG = {}, gest = {}, excl = {porG: 0, gest: 0};
+  (ng073Data() || []).forEach(x => {
+    if (!(x[k] > 0)) return;
+    if (!reciente(x.ped)){ excl.porG += x[k]; return; }
+    porG[x.cons] = (porG[x.cons] || 0) + x[k];
+  });
+  const centro = pl === 'Valdivia' ? '1802' : '1801', consDe = consIdx073();
+  STK.rows.forEach(r => {
+    if (r.centro !== centro || (r.alm !== '002' && r.alm !== '2') || esSemi(r)) return;
+    if (!(r.transp || r.nave || r.bk) || stkGrupo(r).g !== 'MAR' || stkEstado(r) !== 'GEST') return;
+    if (!reciente(r.ped)){ excl.gest += r.libre; return; }
+    const c = consDe(r)[0];
+    gest[c] = (gest[c] || 0) + r.libre;
+  });
+  // Valparaíso viene con dos nombres en Datos: Por Gestionar usa uno y Gestionado el otro
+  const unir = (m, a, b) => { if (m[b]){ m[a] = (m[a] || 0) + m[b]; delete m[b]; } };
+  unir(porG, 'D&C VALPARAÍSO', 'PTO COLUMBO VAP');
+  unir(gest, 'PTO COLUMBO VAP', 'D&C VALPARAÍSO');
+  return {porG, gest, excl, lim};
 }
 function progAuto(pl, key){
   if (!TRANS || !TRANS.byPl[pl] || !TRANS.byPl[pl][key]) return null;
@@ -3944,24 +3991,12 @@ function histMesToggle(mk){ if (HISTM_OPEN.has(mk)) HISTM_OPEN.delete(mk); else 
 function correoCarga(src){
   const pl = PLANTA === 'Valdivia' ? 'va' : 'ma';
   if (src !== '073'){
-    const {porG, gest} = planAggs(PLANTA);
+    const {porG, gest} = planAggsDatos(PLANTA);
     const sel = aggPed(nRows()).filter(p => CHECKS[p.ped]).map(p => ({ped: p.ped, cli: p.cli, pais: p.paisd, cons: p.cons, ma: p.ma, va: p.va, f: p.fzp}));
     return {porG, gest, sel, fLbl: 'Zarpe plan', fuente: 'hoja Datos'};
   }
-  const porG = {}, gest = {};
+  const {porG, gest} = agg073(PLANTA);
   const ng = ng073Data() || [];
-  ng.forEach(x => { if (x[pl] > 0) porG[x.cons] = (porG[x.cons] || 0) + x[pl]; });
-  const centro = PLANTA === 'Valdivia' ? '1802' : '1801', consDe = consIdx073();
-  STK.rows.forEach(r => {
-    if (r.centro !== centro || (r.alm !== '002' && r.alm !== '2') || esSemi(r)) return;
-    if (!(r.transp || r.nave || r.bk) || stkGrupo(r).g !== 'MAR' || stkEstado(r) !== 'GEST') return;
-    const c = consDe(r)[0];
-    gest[c] = (gest[c] || 0) + r.libre;
-  });
-  // Valparaíso viene con dos nombres en Datos: el correo usa uno para Por Gestionar y otro para Gestionado
-  const unir = (m, a, b) => { if (m[b]){ m[a] = (m[a] || 0) + m[b]; delete m[b]; } };
-  unir(porG, 'D&C VALPARAÍSO', 'PTO COLUMBO VAP');
-  unir(gest, 'PTO COLUMBO VAP', 'D&C VALPARAÍSO');
   const sel = ng.filter(x => CHECKS[x.k] && x[pl] > 0).map(x => ({ped: x.ped, cli: x.dest || x.cli, pais: x.pais, cons: x.cons, ma: x.ma, va: x.va, f: x.fent}));
   return {porG, gest, sel, fLbl: 'Fecha entrega', fuente: 'stock 073'};
 }
@@ -4471,14 +4506,22 @@ function aggPed(rows){
 }
 // ================== NO GESTIONADA 073: stock 002 marítimo sin embarque (sin nacional, internacional, HSM ni SEMI redirigido) ==================
 // Consolidador para el 073 con la lógica de Datos: pedido en Datos → mismo cliente en Datos → país (aprendido de pedidos que calzan)
+// Centro Destino del 050 con el nombre de consolidador que usa la hoja Datos
+const CONS050_DATOS = {'1890': 'D&C SAI', '1893': 'D&C VALPARAÍSO', '1826': 'PUERTO CORONEL'};
 function consIdx073(){
-  const byPed = {}, byCli = {}, byPais = {};
+  const byPed = {}, byPed050 = {}, byCli = {}, byPais = {};
   const suma = (m, k, c) => { if (!k || !c) return; const o = m[k] || (m[k] = {}); o[c] = (o[c] || 0) + 1; };
   const top = o => o ? Object.keys(o).sort((a, b) => o[b] - o[a])[0] : '';
   ((DET && DET.rows) || []).forEach(r => { if (r.cons){ byPed[r.ped] = r.cons; suma(byCli, norm(r.cli), r.cons); } });
-  ((STK && STK.rows) || []).forEach(r => { if (byPed[r.ped]) suma(byPais, r.pais, byPed[r.ped]); });
+  ((E050 && E050.rows) || []).forEach(r => {
+    const c = CONS050_DATOS[r.consCod]; if (!c) return;
+    const p = String(r.ped || '').split('/')[0].trim().toUpperCase();
+    if (p && !byPed050[p]) byPed050[p] = c;
+  });
+  ((STK && STK.rows) || []).forEach(r => { const c = byPed[r.ped] || byPed050[r.ped]; if (c) suma(byPais, r.pais, c); });
   return r => {
     if (byPed[r.ped]) return [byPed[r.ped], 'pedido'];
+    if (byPed050[r.ped]) return [byPed050[r.ped], 'pedido050'];
     const c1 = top(byCli[norm(r.cli)]) || top(byCli[norm(r.dest)]);
     if (c1) return [c1, 'cliente'];
     const c2 = top(byPais[r.pais]);
@@ -4486,7 +4529,7 @@ function consIdx073(){
     return ['Sin consolidador', ''];
   };
 }
-const NG73_SRC = {pedido: 'Consolidador del pedido en Datos', cliente: 'Pedido no está en Datos: consolidador habitual del cliente', 'país': 'Pedido y cliente no están en Datos: consolidador habitual del país', '': 'No hay referencia en Datos'};
+const NG73_SRC = {pedido: 'Consolidador del pedido en Datos', pedido050: 'Centro Destino del pedido en el 050', cliente: 'Pedido no está en Datos: consolidador habitual del cliente', 'país': 'Pedido y cliente no están en Datos: consolidador habitual del país', '': 'No hay referencia en Datos'};
 // Pedido/posición con embarque, transporte o nave en cualquier fuente (073, Datos o 050) -> ya está gestionado
 function embIdx073(){
   const P = p => String(parseInt(String(p || '').replace(/\D/g, ''), 10) || '');
@@ -4587,7 +4630,7 @@ function renderNG073(){
     if (ab) g.forEach(x => {
       const ck = CHECKS[x.k] ? 'checked' : '';
       const estH = x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
-      h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.dest || x.cli)}</span></td>` +
+      h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' && x.csrc !== 'pedido050' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.dest || x.cli)}</span></td>` +
         `<td>${x.fms.map(f => `<span class="pill">${f}</span>`).join(' ') || '<span class="cli">s/f</span>'}</td><td>${estH}</td>` +
         `<td class="mono" style="white-space:normal">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${otC ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
     });
@@ -4916,22 +4959,39 @@ function renderTrans(){
 function renderPlan(){
   $('cfgPlan').value = CFG.tPlan;
   $('cfgDesp').value = CFG.tDesp;
-  $('plName1').textContent = PLANTA;
+  const src073 = PLAN_SRC === '073';
+  $('psrc_datos').classList.toggle('active', !src073);
+  $('psrc_073').classList.toggle('active', src073);
+  $('plName1').textContent = PLANTA + (src073 ? ' (073)' : ' (Datos)');
   $('plName2').textContent = PLANTA;
   $('btnAuto').style.display = TRANS ? '' : 'none';
-  if (!DET){
-    $('tblPlan1').innerHTML = '<div class="empty">Sube el detalle de cartulinas para ver la carga por consolidador.</div>';
+  const n1 = $('plan1Note');
+  n1.style.display = src073 ? '' : 'none';
+  if (src073 ? !(STK && STK.rows) : !DET){
+    n1.style.display = 'none';
+    $('tblPlan1').innerHTML = src073 ? '<div class="empty">Sube el <b>073</b> para ver la carga por consolidador desde el stock.</div>' : '<div class="empty">Sube el detalle de cartulinas para ver la carga por consolidador.</div>';
   } else {
-    const {porG, gest} = planAggs(PLANTA);
+    const {porG, gest, excl, lim} = planAggs(PLANTA);
+    if (src073){
+      const [ya, mm] = lim.split('-');
+      n1.innerHTML = `Carga tomada del <b>073</b> (${esc(STK.file || '')}). <b>Por gestionar</b> = No gestionada 073 de la planta (marítimo sin embarque en 073, Datos ni 050; sin HSM, semielaborado redirigido ni pedidos en P09). <b>Gestionado</b> = stock 002 marítimo con embarque vigente. ` +
+        `Consolidador: el del pedido en Datos, si no el Centro Destino del 050, si no el habitual del cliente o país. <b>No se toman pedidos de más de ${PLAN073_MESES} meses</b> (anteriores a ${MES_NOM[+mm]} ${ya}, según el n° de pedido)` +
+        (excl.porG + excl.gest > 0.0005 ? `: quedaron fuera <b>${fmt(excl.porG)} t</b> por gestionar y <b>${fmt(excl.gest)} t</b> gestionadas.` : '.') +
+        ` También alimenta el <b>Remanente consolidador</b> del programa de abajo.`;
+    }
     const P = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','D&C VALPARAÍSO']];
     const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP']];
     let h = '<table><thead><tr><th>Status</th><th>Consolidador</th><th class="num">Peso (t)</th><th class="num">UT</th></tr></thead><tbody>';
     let tp = 0, tg = 0;
     P.forEach(([lbl, key]) => { const t = porG[key] || 0; tp += t;
       h += `<tr class="det"><td><span class="pill warn">Por gestionar</span></td><td>${esc(lbl)}</td><td class="num">${fmt(t)}</td><td class="num">${fmtU(t / CFG.tPlan)}</td></tr>`; });
+    if (src073) Object.keys(porG).filter(k => !P.some(([, key]) => key === k)).forEach(k => { const t = porG[k]; tp += t;
+      h += `<tr class="det"><td><span class="pill warn">Por gestionar</span></td><td>${esc(k)}</td><td class="num">${fmt(t)}</td><td class="num">${fmtU(t / CFG.tPlan)}</td></tr>`; });
     h += `<tr class="tot"><td colspan="2">Total por gestionar</td><td class="num">${fmt(tp)}</td><td class="num">${fmtU(tp / CFG.tPlan)}</td></tr>`;
     G.forEach(([lbl, key]) => { const t = gest[key] || 0; tg += t;
       h += `<tr class="det"><td><span class="pill ok">Gestionado</span></td><td>${esc(lbl)}</td><td class="num">${fmt(t)}</td><td class="num">${fmtU(t / CFG.tPlan)}</td></tr>`; });
+    if (src073) Object.keys(gest).filter(k => !G.some(([, key]) => key === k)).forEach(k => { const t = gest[k]; tg += t;
+      h += `<tr class="det"><td><span class="pill ok">Gestionado</span></td><td>${esc(k)}</td><td class="num">${fmt(t)}</td><td class="num">${fmtU(t / CFG.tPlan)}</td></tr>`; });
     h += `<tr class="tot"><td colspan="2">Total gestionado</td><td class="num">${fmt(tg)}</td><td class="num">${fmtU(tg / CFG.tPlan)}</td></tr>`;
     h += `<tr class="tot"><td colspan="2">TOTAL (UT total)</td><td class="num">${fmt(tp + tg)}</td><td class="num"><b>${fmtU((tp + tg) / CFG.tPlan)}</b></td></tr>`;
     h += '</tbody></table>';
