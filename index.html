@@ -1309,6 +1309,9 @@ function ingestDetalle(aoa, fname){
   saldos.sort((a, b) => (a.sem + a.nave).localeCompare(b.sem + b.nave));
   DET = {file: fname, corte: m ? m[1] : dateToISO(new Date()), rows: rows, alert: alert, falta: falta, ready: ready, saldos: saldos, riesgo: riesgoRows,
     cortes: {tr: cortesTr, nv: cortesNv, trNv: cortesTrNv}};
+  // Datos disponible otra vez: Planificación vuelve a tomar la carga de la hoja Datos
+  PLAN_SRC = 'datos';
+  try { localStorage.setItem('crucePlanSrc', 'datos'); } catch(e){}
 }
 // Semana martes a lunes: martes de inicio como clave; numero = semana ISO del martes - 1 (regla del usuario)
 function isoWeek(d){
