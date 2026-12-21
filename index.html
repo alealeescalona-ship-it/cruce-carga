@@ -4593,6 +4593,7 @@ function embIdx073(){
   if (E050) (E050.rows || []).forEach(r => { if (r.ntr || r.nave){ const [a, b] = String(r.ped).split('/'); s.add(K(a, b)); } });
   return (ped, pos) => s.has(K(ped, pos));
 }
+const NG73_MESES = 3, NG73_TON_VIEJO = 15;
 function ng073Data(){
   if (!STK || !STK.rows) return null;
   const map = {}, consDe = consIdx073(), conEmb = embIdx073();
@@ -4600,8 +4601,9 @@ function ng073Data(){
   STK.rows.forEach(r => {
     if (r.alm !== '002' && r.alm !== '2') return;
     if (r.centro !== '1801' && r.centro !== '1802') return;
-    // solo se saca semielaborado, Chile (nacional), internacional y HSM; lo gestionado con embarque vigente no es "no gestionado"
+    // se saca semielaborado, Chile (nacional), internacional, HSM y todo lo que ya tiene nave/embarque asignado (073, Datos o 050)
     if (esSemi(r) || /HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc) || stkGrupo(r).g !== 'MAR') return;
+    if (r.transp || r.nave || r.bk || conEmb(r.ped, r.pos)) return;
     const e073 = stkEstado(r);
     if (e073 === 'GEST') return;
     const est = {BLOQ: 'BLOQ', PORG: 'ENT', SALD: 'SALD'}[e073] || 'SINE';
@@ -4625,7 +4627,10 @@ function ng073Data(){
     o.tot = r3(o.tot + r.libre);
   });
   const ORD = ['ENT', 'SINE', 'SALD', 'BLOQ'];
-  const list = Object.values(map).filter(o => o.tot > 0.0005);
+  // pedidos de más de 3 meses (por el número de pedido) solo si pesan más de 15 t
+  const d3 = new Date(); d3.setDate(1); d3.setMonth(d3.getMonth() - NG73_MESES);
+  const lim3 = d3.getFullYear() + '-' + String(d3.getMonth() + 1).padStart(2, '0');
+  const list = Object.values(map).filter(o => o.tot > 0.0005 && (o.tot > NG73_TON_VIEJO || !(pedYM(o.ped) && pedYM(o.ped).key < lim3)));
   list.forEach(o => {
     o.fms.sort(); o.fmTxt = o.fms.join(' + ') || 'Sin formato';
     o.ests.sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b));
@@ -4641,7 +4646,9 @@ function ng073Data(){
 function ng073Cuadre(){
   if (!STK || !STK.rows) return null;
   const conEmb = embIdx073();
-  const MOT = [['hsm', 'Cliente / destinatario HSM']];
+  const enLista = new Set((ng073Data() || []).map(o => o.ped));
+  const MOT = [['emb', 'Con nave / embarque / transporte asignado (073, Datos o 050), incluye Stk vencido y saldos'], ['hsm', 'Cliente / destinatario HSM'],
+    ['viejo', `Pedidos de más de ${NG73_MESES} meses con ${NG73_TON_VIEJO} t o menos`]];
   const C = {tot: {B: 0, P: 0, S: 0}, mot: {}, mostrado: {B: 0, P: 0, S: 0}};
   MOT.forEach(([k]) => C.mot[k] = {B: 0, P: 0, S: 0});
   const KE = {BLOQ: 'B', PORG: 'P', SINE: 'S', SALD: 'S'};
@@ -4650,7 +4657,9 @@ function ng073Cuadre(){
     const e = stkEstado(r); if (e === 'GEST') return;
     const k = KE[e]; C.tot[k] += r.libre;
     let m = null;
-    if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) m = 'hsm';
+    if (r.transp || r.nave || r.bk || conEmb(r.ped, r.pos)) m = 'emb';
+    else if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) m = 'hsm';
+    else if (!enLista.has(r.ped)) m = 'viejo';
     if (m) C.mot[m][k] += r.libre; else C.mostrado[k] += r.libre;
   });
   return {C, MOT};
