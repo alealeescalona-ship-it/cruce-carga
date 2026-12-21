@@ -1486,6 +1486,7 @@ function ingest073(aoa, fname){
   }
   ajustaEntregas073(rows);
   bloqueoPedido073(rows);
+  marcaSaldos073(rows);
   STK = {file: fname, rows, centros};
   STKC = Object.keys(centros)[0] || '';
   // Historico diario del 073 (una foto por dia; re-subir el mismo dia la reemplaza)
@@ -1493,8 +1494,8 @@ function ingest073(aoa, fname){
   const g = {};
   Object.keys(centros).forEach(c => {
     const S = stkCalc(c);
-    g[c] = {total: r3(S.total), mar: r3(S.bloqM + S.gestM + S.porgM + S.sineM),
-      int: r3(S.bloqI + S.gestI + S.porgI + S.sineI),
+    g[c] = {total: r3(S.total), mar: r3(S.bloqM + S.gestM + S.porgM + S.sineM + S.saldoM),
+      int: r3(S.bloqI + S.gestI + S.porgI + S.sineI + S.saldoI),
       chdir: r3(Object.values(S.chdir).reduce((a, b) => a + b, 0)), chbod: r3(S.chbod),
       semi: r3(S.semi002), p09: r3(S.p09)};
   });
@@ -1555,6 +1556,15 @@ function ajustaEntregas073(rows){
   });
   nuevas.forEach(n => rows.push(n));
 }
+// Saldo: stock con embarque cuya Fecha Staking (Stk Máximo de la nave) ya pasó y que, por pedido + embarque en el centro, suma menos de 10 t
+const SALDO_MAX = 10;
+function marcaSaldos073(rows){
+  const g = {};
+  const vencida = r => (r.transp || r.nave || r.bk) && r.fstk && r.fstk < mesActualISO() && r.blq !== 'C1' && r.blq !== 'C2';
+  const key = r => r.centro + '|' + r.ped + '|' + (r.transp || r.nave || r.bk);
+  rows.forEach(r => { r.saldo = false; if (vencida(r)) g[key(r)] = (g[key(r)] || 0) + r.libre; });
+  rows.forEach(r => { if (vencida(r) && g[key(r)] < SALDO_MAX) r.saldo = true; });
+}
 // Bloqueo de crédito (C1/C2): si cualquier fila del pedido está bloqueada, TODO el pedido cuenta como bloqueado
 // (el 073 a veces lo marca solo en algunas posiciones y el resto aparecía como por gestionar o sin entrega).
 function bloqueoPedido073(rows){
@@ -1577,7 +1587,7 @@ function stkEstado(r){
   if (r.blq === 'C1' || r.blq === 'C2') return 'BLOQ';
   if (r.transp || r.nave || r.bk){
     // Embarque con Fecha Staking anterior al mes en curso -> se considera SIN ENTREGA
-    if (r.fstk && r.fstk < mesActualISO()) return 'SINE';
+    if (r.fstk && r.fstk < mesActualISO()) return r.saldo ? 'SALD' : 'SINE';
     return 'GEST';
   }
   if (r.ent && r.fent) return 'PORG';
@@ -1639,7 +1649,7 @@ function stkCalc(centro){
   const rows = STK.rows.filter(r => r.centro === centro);
   const S = {p09: 0, semi002: 0, otrosAlm: 0, total: 0,
     bloqM: 0, bloqI: 0, chdir: {}, chbod: 0,
-    porgM: 0, porgI: 0, sineM: 0, sineI: 0, gestM: 0, gestI: 0,
+    porgM: 0, porgI: 0, sineM: 0, sineI: 0, gestM: 0, gestI: 0, saldoM: 0, saldoI: 0,
     // gestionado abierto por formato: P pila / R rollo / O sin formato (073 subido antes de esta version)
     gestMP: 0, gestMR: 0, gestMO: 0, gestIP: 0, gestIR: 0, gestIO: 0};
   rows.forEach(r => {
@@ -1658,6 +1668,7 @@ function stkCalc(centro){
       else { S.gestI += r.libre; S['gestI' + sf] += r.libre; }
     }
     else if (e === 'PORG'){ if (g === 'MAR') S.porgM += r.libre; else S.porgI += r.libre; }
+    else if (e === 'SALD'){ if (g === 'MAR') S.saldoM += r.libre; else S.saldoI += r.libre; }
     else { if (g === 'MAR') S.sineM += r.libre; else S.sineI += r.libre; }
   });
   return S;
@@ -1688,6 +1699,7 @@ function stkRowsDet(centro, cat){
       const sf = r.fm === 'P' ? 'P' : (r.fm === 'R' ? 'R' : 'O');
       return sf === mf[2];
     }
+    if (cat === 'SALD') return e === 'SALD';
     if (cat === 'PORG_M') return e === 'PORG' && g === 'MAR';
     if (cat === 'PORG_I') return e === 'PORG' && g === 'INT';
     if (cat === 'SINE_M') return e === 'SINE' && g === 'MAR';
@@ -3755,7 +3767,7 @@ function renderResumen(){
     const G = {};
     centros.forEach(c => {
       const S = stkCalc(c);
-      G[c] = {'Marítimo': S.bloqM + S.gestM + S.porgM + S.sineM, 'Terrestre Internacional': S.bloqI + S.gestI + S.porgI + S.sineI,
+      G[c] = {'Marítimo': S.bloqM + S.gestM + S.porgM + S.sineM + S.saldoM, 'Terrestre Internacional': S.bloqI + S.gestI + S.porgI + S.sineI + S.saldoI,
         'Chile Directo': Object.values(S.chdir).reduce((a, b) => a + b, 0), 'Chile Bodega Nacional': S.chbod};
     });
     ['Marítimo','Terrestre Internacional','Chile Directo','Chile Bodega Nacional'].forEach(gr => {
@@ -4129,6 +4141,7 @@ const STK_CATS = [
   ['SEMI', 'Semielaborado Redirigidos', null, true],
   ['P09A', 'Almacén P09', null, false],
   ['NOG', 'No Gestionado', [['PORG_M','Por Gestionar Marítimo'], ['PORG_I','Por Gestionar Terrestre Internacional'], ['SINE_M','Sin Entrega Marítimo'], ['SINE_I','Sin Entrega Internacional']], true],
+  ['SALD', 'Saldos (embarque con Stk vencido, < 10 t)', null, false],
   ['CHBOD', 'Chile Bodega Nacional', null, false],
   ['GEST_M', 'Gestionado Marítimo', [['GEST_M_P','Pila'], ['GEST_M_R','Rollo'], ['GEST_M_O','Sin formato (resube el 073)']], false],
   ['GEST_I', 'Gestionado Terrestre Internacional', [['GEST_I_P','Pila'], ['GEST_I_R','Rollo'], ['GEST_I_O','Sin formato (resube el 073)']], false]
@@ -4139,7 +4152,7 @@ function stkResumen(centro){
   const tot = S.total || 1;
   const pct = v => Math.round(v / tot * 100) + '%';
   const catT = {BLOQ: S.bloqM + S.bloqI, CHDIR: Object.values(S.chdir).reduce((a, b) => a + b, 0), SEMI: S.semi002, P09A: S.p09,
-    NOG: S.porgM + S.porgI + S.sineM + S.sineI, CHBOD: S.chbod, GEST_M: S.gestM, GEST_I: S.gestI};
+    NOG: S.porgM + S.porgI + S.sineM + S.sineI, CHBOD: S.chbod, SALD: S.saldoM + S.saldoI, GEST_M: S.gestM, GEST_I: S.gestI};
   STK_CATS.forEach(([id, lbl, subs, rojo]) => {
     const t = catT[id];
     if (t <= 0.0005 && id !== 'NOG') return;
@@ -4587,11 +4600,11 @@ function ng073Data(){
   STK.rows.forEach(r => {
     if (r.alm !== '002' && r.alm !== '2') return;
     if (r.centro !== '1801' && r.centro !== '1802') return;
-    if (esSemi(r) || r.transp || r.nave || r.bk || conEmb(r.ped, r.pos)) return;
-    if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) return;
-    if (stkGrupo(r).g !== 'MAR') return;
-    if (enP09.has(r.ped)) return;
-    const est = (r.blq === 'C1' || r.blq === 'C2') ? 'BLOQ' : (r.ent && r.fent ? 'ENT' : 'SINE');
+    // solo se saca semielaborado, Chile (nacional), internacional y HSM; lo gestionado con embarque vigente no es "no gestionado"
+    if (esSemi(r) || /HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc) || stkGrupo(r).g !== 'MAR') return;
+    const e073 = stkEstado(r);
+    if (e073 === 'GEST') return;
+    const est = {BLOQ: 'BLOQ', PORG: 'ENT', SALD: 'SALD'}[e073] || 'SINE';
     // un pedido = una fila (se suman sus posiciones/entregas)
     const k = 'X:' + r.ped;
     if (!map[k]){
@@ -4611,14 +4624,13 @@ function ng073Data(){
     if (r.centro === '1801') o.ma = r3(o.ma + r.libre); else if (r.centro === '1802') o.va = r3(o.va + r.libre); else o.ot = r3(o.ot + r.libre);
     o.tot = r3(o.tot + r.libre);
   });
-  const ORD = ['ENT', 'SINE', 'BLOQ'];
+  const ORD = ['ENT', 'SINE', 'SALD', 'BLOQ'];
   const list = Object.values(map).filter(o => o.tot > 0.0005);
   list.forEach(o => {
     o.fms.sort(); o.fmTxt = o.fms.join(' + ') || 'Sin formato';
     o.ests.sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b));
     o.estTxt = o.ests.map(e => NG73_EST[e][0] + (e === 'BLOQ' ? ' ' + o.blqs.join('/') : '')).join(' + ');
     o.ent = o.ents.join(', ');
-    o.saldo = o.tot < 10;
   });
   const sc = c => c === 'Sin consolidador' ? 1 : 0;
   list.sort((a, b) => sc(a.cons) - sc(b.cons) || a.cons.localeCompare(b.cons) || a.pais.localeCompare(b.pais) || (a.fent || '9999').localeCompare(b.fent || '9999') || a.ped.localeCompare(b.ped));
@@ -4629,21 +4641,16 @@ function ng073Data(){
 function ng073Cuadre(){
   if (!STK || !STK.rows) return null;
   const conEmb = embIdx073();
-  const enP09 = new Set(STK.rows.filter(r => r.alm === 'P09' && r.libre > 0).map(r => r.ped));
-  const MOT = [['emb073', 'Con embarque/transporte/nave en el 073 (incluye embarques con Fecha Staking de meses anteriores, que la pestaña 073 cuenta como "Sin entrega")'],
-    ['embDatos', 'Con embarque en Datos o en la 050'], ['hsm', 'Cliente / destinatario HSM'], ['p09', 'Pedido con stock en P09 (semielaborado redirigido)']];
+  const MOT = [['hsm', 'Cliente / destinatario HSM']];
   const C = {tot: {B: 0, P: 0, S: 0}, mot: {}, mostrado: {B: 0, P: 0, S: 0}};
   MOT.forEach(([k]) => C.mot[k] = {B: 0, P: 0, S: 0});
-  const KE = {BLOQ: 'B', PORG: 'P', SINE: 'S'};
+  const KE = {BLOQ: 'B', PORG: 'P', SINE: 'S', SALD: 'S'};
   STK.rows.forEach(r => {
     if ((r.centro !== '1801' && r.centro !== '1802') || (r.alm !== '002' && r.alm !== '2') || esSemi(r) || stkGrupo(r).g !== 'MAR') return;
     const e = stkEstado(r); if (e === 'GEST') return;
     const k = KE[e]; C.tot[k] += r.libre;
     let m = null;
-    if (r.transp || r.nave || r.bk) m = 'emb073';
-    else if (conEmb(r.ped, r.pos)) m = 'embDatos';
-    else if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) m = 'hsm';
-    else if (enP09.has(r.ped)) m = 'p09';
+    if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) m = 'hsm';
     if (m) C.mot[m][k] += r.libre; else C.mostrado[k] += r.libre;
   });
   return {C, MOT};
@@ -4654,13 +4661,13 @@ function ng073CuadreHtml(){
   const f = v => v > 0.0005 ? fmt(v) : '—', sum = o => o.B + o.P + o.S;
   const row = (lbl, o, cls) => `<tr class="${cls || ''}"><td style="white-space:normal">${lbl}</td><td class="num">${f(o.B)}</td><td class="num">${f(o.P)}</td><td class="num">${f(o.S)}</td><td class="num"><b>${f(sum(o))}</b></td></tr>`;
   return `<details style="margin:0 0 10px"><summary style="cursor:pointer;font-weight:700">🧮 Cuadre con la pestaña 073 (por qué esta carga es menor que Bloqueo + Por gestionar + Sin entrega)</summary>` +
-    `<table style="min-width:620px;margin-top:6px"><thead><tr><th>Marítimo Maule + Valdivia, almacén 002</th><th class="num">Bloqueado t</th><th class="num">Por gestionar t</th><th class="num">Sin entrega t</th><th class="num">Total t</th></tr></thead><tbody>` +
+    `<table style="min-width:620px;margin-top:6px"><thead><tr><th>Marítimo Maule + Valdivia, almacén 002</th><th class="num">Bloqueado t</th><th class="num">Por gestionar t</th><th class="num">Sin entrega + saldos t</th><th class="num">Total t</th></tr></thead><tbody>` +
     row('Pestaña 073 (sin semielaborado ni gestionado)', C.tot, 'grp') +
     MOT.map(([k, l]) => row('− ' + l, C.mot[k])).join('') +
     row('= Esta pantalla (No gestionada 073)', C.mostrado, 'tot') +
     `</tbody></table><div class="cli" style="margin-top:4px">Aquí "Bloqueado" y "Por gestionar" (con entrega) se muestran como estado de cada pedido; "Por gestionar" de la pestaña 073 = pedidos con entrega y sin embarque.</div></details>`;
 }
-const NG73_EST = {ENT: ['Con entrega', 'soon'], SINE: ['Sin entrega', ''], BLOQ: ['Bloqueado', 'bad']};
+const NG73_EST = {ENT: ['Con entrega', 'soon'], SINE: ['Sin entrega', ''], SALD: ['Saldo', ''], BLOQ: ['Bloqueado', 'bad']};
 const NG73_CERR = new Set();
 function ng73Toggle(p){ if (NG73_CERR.has(p)) NG73_CERR.delete(p); else NG73_CERR.add(p); renderNG073(); }
 function ng73All(){ const ps = [...new Set(ng073Vista().map(x => x.cons))]; if (NG73_CERR.size) NG73_CERR.clear(); else ps.forEach(p => NG73_CERR.add(p)); renderNG073(); }
@@ -4673,16 +4680,15 @@ function ng73Reset(){
 }
 let NG73_FC = '';
 function ng73Tab(c){ NG73_FC = c; renderNG073(); }
-const NG73_SALDO = '__SALDO__';
-function ng73Sel0(all, c){ return c === NG73_SALDO ? all.filter(x => x.saldo) : (c ? all.filter(x => x.cons === c) : all); }
+function ng73Sel0(all, c){ return c ? all.filter(x => x.cons === c) : all; }
 function ng073Vista(){ return ng73Sel0(ng073Data() || [], NG73_FC); }
 function renderNG073(){
   const dAll = ng073Data();
   if (!dAll){ $('summary').innerHTML = ''; $('tbl').innerHTML = '<div class="empty">Sube el <b>073</b> para ver la carga no gestionada desde el stock.</div>'; return; }
   const consL = [...new Set(dAll.map(x => x.cons))];
-  if (NG73_FC && NG73_FC !== NG73_SALDO && !consL.includes(NG73_FC)) NG73_FC = '';
+  if (NG73_FC && !consL.includes(NG73_FC)) NG73_FC = '';
   const d = ng73Sel0(dAll, NG73_FC);
-  const tabs = `<div class="subtabs" style="flex-basis:100%;margin-bottom:4px">` + [['', 'Todos']].concat(consL.map(c => [c, c]), [[NG73_SALDO, '🧩 Saldos < 10 t']]).map(([c, l]) => {
+  const tabs = `<div class="subtabs" style="flex-basis:100%;margin-bottom:4px">` + [['', 'Todos']].concat(consL.map(c => [c, c])).map(([c, l]) => {
     const t = ng73Sel0(dAll, c).reduce((s, x) => s + x.tot, 0);
     return `<button class="subtab ${NG73_FC === c ? 'active' : ''}" data-c="${esc(c)}" onclick="ng73Tab(this.dataset.c)">${esc(l)} <span class="cnt">${fmt(t)} t</span></button>`;
   }).join('') + '</div>';
@@ -4705,7 +4711,7 @@ function renderNG073(){
       `<td colspan="7"><span class="caret">▾</span>⚓ <b>${esc(p)}</b> <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped · ${esc(paisesG)}</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${otC ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
     if (ab) g.forEach(x => {
       const ck = CHECKS[x.k] ? 'checked' : '';
-      const estH = (x.saldo ? '<span class="pill">Saldo</span> ' : '') + x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
+      const estH = x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
       h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' && x.csrc !== 'pedido050' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.dest || x.cli)}</span></td>` +
         `<td>${x.fms.map(f => `<span class="pill">${f}</span>`).join(' ') || '<span class="cli">s/f</span>'}</td><td>${estH}</td>` +
         `<td class="mono" style="white-space:normal">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${otC ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
@@ -4717,7 +4723,7 @@ function renderNG073(){
 function ng073Aoa(soloMarcados, vista){
   const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
   (vista ? ng073Vista() : (ng073Data() || [])).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.dest || x.cli, x.fmTxt,
-    (x.saldo ? 'Saldo < 10 t · ' : '') + x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
+    x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
 async function ng073Excel(soloMarcados){
@@ -5562,7 +5568,7 @@ function resumenStockAoa(){
   const G = {};
   centros.forEach(c => {
     const S = stkCalc(c);
-    G[c] = {'Marítimo': S.bloqM + S.gestM + S.porgM + S.sineM, 'Terrestre Internacional': S.bloqI + S.gestI + S.porgI + S.sineI,
+    G[c] = {'Marítimo': S.bloqM + S.gestM + S.porgM + S.sineM + S.saldoM, 'Terrestre Internacional': S.bloqI + S.gestI + S.porgI + S.sineI + S.saldoI,
       'Chile Directo': Object.values(S.chdir).reduce((a, b) => a + b, 0), 'Chile Bodega Nacional': S.chbod};
   });
   ['Marítimo','Terrestre Internacional','Chile Directo','Chile Bodega Nacional'].forEach(gr => aoa.push([gr].concat(centros.map(c => Math.round(G[c][gr])))));
