@@ -1816,6 +1816,10 @@ function ingest050(aoa, fname){
   const DISP_050 = [['TR', 'stock transito', 'peso transito']].concat(
     ['1801', '1802', '1821', '1826', '1890', '1893'].map(c => [c, 'stock ce.' + c + '-002', 'peso ce.' + c + '-002']));
   const dispCols = DISP_050.map(([k, u, t]) => [k, col(u), col(t)]).filter(([, iu, it]) => iu >= 0 || it >= 0);
+  // planta por almacén (Stock/Peso Ce.1801|1802-002 y -P09) y Stock Pendiente, para el correo de cierre de embarque
+  const plCols = [];
+  heads.forEach((h, i) => { const mm = h.match(/^(stock|peso) ce\.(1801|1802)-(002|p09)$/); if (mm) plCols.push([i, mm[1] === 'stock' ? 0 : 1, mm[3] === '002' ? 'a02' : 'a09']); });
+  const pendCol = col('stock pendiente');
   const rows = [];
   for (let r = 1; r < aoa.length; r++){
     const a = aoa[r]; if (!a) continue;
@@ -1836,7 +1840,10 @@ function ingest050(aoa, fname){
       const u = iu >= 0 ? numv(a[iu]) : 0, t = it >= 0 ? numv(a[it]) : 0;
       if (u > 0 || t > 0) dx[k] = [Math.round(u), r3(t)];
     });
+    const pl = {a02: [0, 0], a09: [0, 0]};
+    plCols.forEach(([i, k, al]) => { const v = numv(a[i]); if (v > 0) pl[al][k] = k === 0 ? Math.round(pl[al][k] + v) : r3(pl[al][k] + v); });
     rows.push({cons, nave: String(a[C.nave] || '').trim(), fdest: dstr(a[C.fdest]),
+      pl: plCols.length ? pl : undefined, pend: pendCol >= 0 ? Math.round(numv(a[pendCol])) : undefined,
       ped: String(a[C.ped] || '').trim(), cli: String(a[C.cli] || '').trim(),
       ma: r3(ma), va: r3(va), desc, siames: /SIAMES/i.test(desc), unidad: String(a[C.unidad] || '').trim(),
       // n° de transporte del 050: columna A (indicado por el usuario)
@@ -3466,36 +3473,46 @@ function rgoCorreoNave(nk){
   const cons = [...new Set(rows.map(x => x.consNom))].join(' / ');
   const ff = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
   const th = 'border:1px solid #999;background:#1f4e79;color:#fff;padding:3px 8px;text-align:center', td = 'border:1px solid #999;padding:3px 8px';
-  // stock en planta (1801/1802) del 073: almacén 02 y almacén P09, por pedido/posición de cada transporte de la nave
-  const pl = {};
-  ((STK && STK.rows) || []).forEach(r => {
-    if (r.centro !== '1801' && r.centro !== '1802') return;
-    const a = (r.alm === '002' || r.alm === '2') ? 'a02' : (r.alm === 'P09' ? 'a09' : null);
-    if (!a || !(r.libre > 0)) return;
-    const k = rgoKeyDatos(r.ped, r.pos);
-    const o = pl[k] || (pl[k] = {a02: 0, a09: 0});
-    o[a] = r3(o[a] + r.libre);
+  // stock en planta (Maule 1801 + Valdivia 1802) del 050: columnas Stock/Peso Ce.XXXX-002 (almacén 02) y -P09 (almacén 09) y Stock Pendiente
+  const e050 = (E050 && E050.rows) || [];
+  const sinPl = e050.length && e050[0].pl === undefined;
+  const porTr = {}, porK = {};
+  e050.forEach(r => {
+    const tr = String(r.ntr || '').replace(/^0+/, ''); if (tr) (porTr[tr] = porTr[tr] || []).push(r);
+    const sp = String(r.ped || ''), sl = sp.indexOf('/');
+    const k = sl >= 0 ? rgoKeyDatos(sp.slice(0, sl), sp.slice(sl + 1)) : rgoKeyDatos(sp, '');
+    (porK[k] = porK[k] || []).push(r);
   });
-  const lin = [];
-  rows.forEach(x => (x.keys || []).forEach(k => {
-    const o = pl[k]; if (!o) return;
-    const [ped, pos] = k.split('/');
-    lin.push({ntr: String(x.ntr || '').replace(/^0+/, '') || '—', ped, pos, a02: o.a02, a09: o.a09});
-  }));
+  const lin = [], vistos = new Set();
+  rows.forEach(x => {
+    const tr = String(x.ntr || '').replace(/^0+/, '');
+    const fs = tr && porTr[tr] ? porTr[tr] : [].concat(...(x.keys || []).map(k => porK[k] || []));
+    fs.forEach(r => {
+      if (vistos.has(r)) return; vistos.add(r);
+      const pl = r.pl || {a02: [0, 0], a09: [0, 0]};
+      if (!(pl.a02[0] || pl.a02[1] || pl.a09[0] || pl.a09[1] || r.pend)) return;
+      const [ped, pos] = String(r.ped || '').split('/');
+      lin.push({ntr: tr || '—', ped, pos: pos || '', u02: pl.a02[0], t02: pl.a02[1], u09: pl.a09[0], t09: pl.a09[1], pend: r.pend || 0});
+    });
+  });
   lin.sort((a, b) => a.ntr.localeCompare(b.ntr) || a.ped.localeCompare(b.ped) || (+a.pos) - (+b.pos));
-  let t02 = 0, t09 = 0; lin.forEach(l => { t02 = r3(t02 + l.a02); t09 = r3(t09 + l.a09); });
-  const z = v => v > 0.0005 ? fmt(v) : '—';
-  let t = `<table style="border-collapse:collapse;${ff}"><tr><td style="${th}">Transporte</td><td style="${th}">Pedido</td><td style="${th}">Pos.</td><td style="${th}">Almacén 02 t</td><td style="${th}">Almacén 09 t</td><td style="${th}">Total planta t</td></tr>`;
+  const S = {u02: 0, t02: 0, u09: 0, t09: 0, pend: 0};
+  lin.forEach(l => { S.u02 += l.u02; S.t02 = r3(S.t02 + l.t02); S.u09 += l.u09; S.t09 = r3(S.t09 + l.t09); S.pend += l.pend; });
+  const zu = v => v > 0 ? nf0.format(v) : '—', z = v => v > 0.0005 ? fmt(v) : '—';
+  const c = 'text-align:center';
+  let t = `<table style="border-collapse:collapse;${ff}"><tr><td style="${th}" rowspan="2">Transporte</td><td style="${th}" rowspan="2">Pedido</td><td style="${th}" rowspan="2">Pos.</td><td style="${th}" colspan="2">Almacén 02 (1801/1802-002)</td><td style="${th}" colspan="2">Almacén 09 (1801/1802-P09)</td><td style="${th}" rowspan="2">Stock pendiente unid.</td></tr>` +
+    `<tr><td style="${th}">Unid.</td><td style="${th}">Ton</td><td style="${th}">Unid.</td><td style="${th}">Ton</td></tr>`;
   lin.forEach(l => {
-    t += `<tr><td style="${td}">${esc(l.ntr)}</td><td style="${td}">${esc(l.ped)}</td><td style="${td}text-align:center">${esc(l.pos)}</td><td style="${td}text-align:center">${z(l.a02)}</td><td style="${td}text-align:center">${z(l.a09)}</td><td style="${td}text-align:center;font-weight:bold">${z(r3(l.a02 + l.a09))}</td></tr>`;
+    t += `<tr><td style="${td}">${esc(l.ntr)}</td><td style="${td}">${esc(l.ped)}</td><td style="${td}${c}">${esc(l.pos)}</td><td style="${td}${c}">${zu(l.u02)}</td><td style="${td}${c}">${z(l.t02)}</td><td style="${td}${c}">${zu(l.u09)}</td><td style="${td}${c}">${z(l.t09)}</td><td style="${td}${c}">${zu(l.pend)}</td></tr>`;
   });
-  if (!lin.length) t += `<tr><td style="${td}" colspan="6">${STK ? 'Sin stock en planta (almacén 02 / 09) para los pedidos de esta nave' : 'Sube el 073 para ver el stock en planta'}</td></tr>`;
-  else t += `<tr><td style="${td}font-weight:bold" colspan="3">Total nave</td><td style="${td}text-align:center;font-weight:bold">${z(t02)}</td><td style="${td}text-align:center;font-weight:bold">${z(t09)}</td><td style="${td}text-align:center;font-weight:bold">${z(r3(t02 + t09))}</td></tr>`;
+  if (!lin.length) t += `<tr><td style="${td}" colspan="8">${sinPl ? 'El 050 guardado no trae las columnas por almacén: vuelve a subir el 050 de hoy' : 'Sin stock en planta (almacén 02 / 09) ni stock pendiente en el 050 para esta nave'}</td></tr>`;
+  else t += `<tr style="font-weight:bold"><td style="${td}" colspan="3">Total nave</td><td style="${td}${c}">${zu(S.u02)}</td><td style="${td}${c}">${z(S.t02)}</td><td style="${td}${c}">${zu(S.u09)}</td><td style="${td}${c}">${z(S.t09)}</td><td style="${td}${c}">${zu(S.pend)}</td></tr>`;
   t += '</table>';
   const frase = 'Angélica, por favor autorizar a cerrar este embarque con las unidades que aparezcan en planta en almacén 02 y almacén 09 o stock pendiente.';
   const html = `<div style="${ff}"><p>Buenas tardes</p><p>${frase}</p><p><b>Nave: ${esc(nv.nave) || 'Sin nave'}</b> · Consolidador: ${esc(cons)}</p>${t}<p>Quedo atento. Saludos.</p></div>`;
   const plano = 'Buenas tardes\n\n' + frase + '\n\nNave: ' + (nv.nave || 'Sin nave') + ' · Consolidador: ' + cons + '\n' +
-    lin.map(l => `Transporte ${l.ntr} · ${l.ped}/${l.pos} · alm 02 ${z(l.a02)} t · alm 09 ${z(l.a09)} t`).join('\n') + '\nTotal nave: alm 02 ' + z(t02) + ' t · alm 09 ' + z(t09) + ' t\n\nQuedo atento. Saludos.';
+    lin.map(l => `Transporte ${l.ntr} · ${l.ped}/${l.pos} · alm 02 ${zu(l.u02)} u / ${z(l.t02)} t · alm 09 ${zu(l.u09)} u / ${z(l.t09)} t · pendiente ${zu(l.pend)} u`).join('\n') +
+    '\nTotal nave: alm 02 ' + zu(S.u02) + ' u / ' + z(S.t02) + ' t · alm 09 ' + zu(S.u09) + ' u / ' + z(S.t09) + ' t · pendiente ' + zu(S.pend) + ' u\n\nQuedo atento. Saludos.';
   const done = () => toast('Correo de la nave ' + (nv.nave || '') + ' copiado: pégalo en Outlook/Gmail');
   try {
     const item = new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plano], {type: 'text/plain'})});
