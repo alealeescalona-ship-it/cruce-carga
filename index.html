@@ -3466,18 +3466,36 @@ function rgoCorreoNave(nk){
   const cons = [...new Set(rows.map(x => x.consNom))].join(' / ');
   const ff = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
   const th = 'border:1px solid #999;background:#1f4e79;color:#fff;padding:3px 8px;text-align:center', td = 'border:1px solid #999;padding:3px 8px';
-  let fal = 0, sol = 0, seg = 0;
-  rows.forEach(x => { fal = r3(fal + x.fal); sol = r3(sol + x.tonSol); seg = r3(seg + x.seguro); });
-  let t = `<table style="border-collapse:collapse;${ff}"><tr><td style="${th}">Transporte</td><td style="${th}">Consolidador</td><td style="${th}">Corte doc.</td><td style="${th}">Stk Máximo</td><td style="${th}">Solicitado t</td><td style="${th}">Consolidador + 1821 + tránsito t</td><td style="${th}">Faltan t</td></tr>`;
-  rows.forEach(x => {
-    t += `<tr><td style="${td}">${esc(String(x.ntr || '').replace(/^0+/, '')) || '—'}</td><td style="${td}">${esc(x.consNom)}</td><td style="${td}text-align:center">${fdate(x.fcd)}</td><td style="${td}text-align:center">${fdate(x.stk)}</td>` +
-      `<td style="${td}text-align:center">${fmt(x.tonSol)}</td><td style="${td}text-align:center">${fmt(x.seguro)}</td><td style="${td}text-align:center;font-weight:bold${x.fal > 0.0005 ? ';color:#c00' : ''}">${fmt(x.fal)}</td></tr>`;
+  // stock en planta (1801/1802) del 073: almacén 02 y almacén P09, por pedido/posición de cada transporte de la nave
+  const pl = {};
+  ((STK && STK.rows) || []).forEach(r => {
+    if (r.centro !== '1801' && r.centro !== '1802') return;
+    const a = (r.alm === '002' || r.alm === '2') ? 'a02' : (r.alm === 'P09' ? 'a09' : null);
+    if (!a || !(r.libre > 0)) return;
+    const k = rgoKeyDatos(r.ped, r.pos);
+    const o = pl[k] || (pl[k] = {a02: 0, a09: 0});
+    o[a] = r3(o[a] + r.libre);
   });
-  t += `<tr><td style="${td}font-weight:bold" colspan="4">Total nave</td><td style="${td}text-align:center;font-weight:bold">${fmt(sol)}</td><td style="${td}text-align:center;font-weight:bold">${fmt(seg)}</td><td style="${td}text-align:center;font-weight:bold;color:#c00">${fmt(fal)}</td></tr></table>`;
+  const lin = [];
+  rows.forEach(x => (x.keys || []).forEach(k => {
+    const o = pl[k]; if (!o) return;
+    const [ped, pos] = k.split('/');
+    lin.push({ntr: String(x.ntr || '').replace(/^0+/, '') || '—', ped, pos, a02: o.a02, a09: o.a09});
+  }));
+  lin.sort((a, b) => a.ntr.localeCompare(b.ntr) || a.ped.localeCompare(b.ped) || (+a.pos) - (+b.pos));
+  let t02 = 0, t09 = 0; lin.forEach(l => { t02 = r3(t02 + l.a02); t09 = r3(t09 + l.a09); });
+  const z = v => v > 0.0005 ? fmt(v) : '—';
+  let t = `<table style="border-collapse:collapse;${ff}"><tr><td style="${th}">Transporte</td><td style="${th}">Pedido</td><td style="${th}">Pos.</td><td style="${th}">Almacén 02 t</td><td style="${th}">Almacén 09 t</td><td style="${th}">Total planta t</td></tr>`;
+  lin.forEach(l => {
+    t += `<tr><td style="${td}">${esc(l.ntr)}</td><td style="${td}">${esc(l.ped)}</td><td style="${td}text-align:center">${esc(l.pos)}</td><td style="${td}text-align:center">${z(l.a02)}</td><td style="${td}text-align:center">${z(l.a09)}</td><td style="${td}text-align:center;font-weight:bold">${z(r3(l.a02 + l.a09))}</td></tr>`;
+  });
+  if (!lin.length) t += `<tr><td style="${td}" colspan="6">${STK ? 'Sin stock en planta (almacén 02 / 09) para los pedidos de esta nave' : 'Sube el 073 para ver el stock en planta'}</td></tr>`;
+  else t += `<tr><td style="${td}font-weight:bold" colspan="3">Total nave</td><td style="${td}text-align:center;font-weight:bold">${z(t02)}</td><td style="${td}text-align:center;font-weight:bold">${z(t09)}</td><td style="${td}text-align:center;font-weight:bold">${z(r3(t02 + t09))}</td></tr>`;
+  t += '</table>';
   const frase = 'Angélica, por favor autorizar a cerrar este embarque con las unidades que aparezcan en planta en almacén 02 y almacén 09 o stock pendiente.';
   const html = `<div style="${ff}"><p>Buenas tardes</p><p>${frase}</p><p><b>Nave: ${esc(nv.nave) || 'Sin nave'}</b> · Consolidador: ${esc(cons)}</p>${t}<p>Quedo atento. Saludos.</p></div>`;
   const plano = 'Buenas tardes\n\n' + frase + '\n\nNave: ' + (nv.nave || 'Sin nave') + ' · Consolidador: ' + cons + '\n' +
-    rows.map(x => `Transporte ${String(x.ntr || '').replace(/^0+/, '') || '—'} · corte doc ${fdate(x.fcd)} · stk máx ${fdate(x.stk)} · solicitado ${fmt(x.tonSol)} t · faltan ${fmt(x.fal)} t`).join('\n') + '\n\nQuedo atento. Saludos.';
+    lin.map(l => `Transporte ${l.ntr} · ${l.ped}/${l.pos} · alm 02 ${z(l.a02)} t · alm 09 ${z(l.a09)} t`).join('\n') + '\nTotal nave: alm 02 ' + z(t02) + ' t · alm 09 ' + z(t09) + ' t\n\nQuedo atento. Saludos.';
   const done = () => toast('Correo de la nave ' + (nv.nave || '') + ' copiado: pégalo en Outlook/Gmail');
   try {
     const item = new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plano], {type: 'text/plain'})});
