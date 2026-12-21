@@ -4618,6 +4618,7 @@ function ng073Data(){
     o.ests.sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b));
     o.estTxt = o.ests.map(e => NG73_EST[e][0] + (e === 'BLOQ' ? ' ' + o.blqs.join('/') : '')).join(' + ');
     o.ent = o.ents.join(', ');
+    o.saldo = o.tot < 10;
   });
   const sc = c => c === 'Sin consolidador' ? 1 : 0;
   list.sort((a, b) => sc(a.cons) - sc(b.cons) || a.cons.localeCompare(b.cons) || a.pais.localeCompare(b.pais) || (a.fent || '9999').localeCompare(b.fent || '9999') || a.ped.localeCompare(b.ped));
@@ -4672,15 +4673,17 @@ function ng73Reset(){
 }
 let NG73_FC = '';
 function ng73Tab(c){ NG73_FC = c; renderNG073(); }
-function ng073Vista(){ const all = ng073Data() || []; return NG73_FC ? all.filter(x => x.cons === NG73_FC) : all; }
+const NG73_SALDO = '__SALDO__';
+function ng73Sel0(all, c){ return c === NG73_SALDO ? all.filter(x => x.saldo) : (c ? all.filter(x => x.cons === c) : all); }
+function ng073Vista(){ return ng73Sel0(ng073Data() || [], NG73_FC); }
 function renderNG073(){
   const dAll = ng073Data();
   if (!dAll){ $('summary').innerHTML = ''; $('tbl').innerHTML = '<div class="empty">Sube el <b>073</b> para ver la carga no gestionada desde el stock.</div>'; return; }
   const consL = [...new Set(dAll.map(x => x.cons))];
-  if (NG73_FC && !consL.includes(NG73_FC)) NG73_FC = '';
-  const d = NG73_FC ? dAll.filter(x => x.cons === NG73_FC) : dAll;
-  const tabs = `<div class="subtabs" style="flex-basis:100%;margin-bottom:4px">` + [['', 'Todos']].concat(consL.map(c => [c, c])).map(([c, l]) => {
-    const t = (c ? dAll.filter(x => x.cons === c) : dAll).reduce((s, x) => s + x.tot, 0);
+  if (NG73_FC && NG73_FC !== NG73_SALDO && !consL.includes(NG73_FC)) NG73_FC = '';
+  const d = ng73Sel0(dAll, NG73_FC);
+  const tabs = `<div class="subtabs" style="flex-basis:100%;margin-bottom:4px">` + [['', 'Todos']].concat(consL.map(c => [c, c]), [[NG73_SALDO, '🧩 Saldos < 10 t']]).map(([c, l]) => {
+    const t = ng73Sel0(dAll, c).reduce((s, x) => s + x.tot, 0);
     return `<button class="subtab ${NG73_FC === c ? 'active' : ''}" data-c="${esc(c)}" onclick="ng73Tab(this.dataset.c)">${esc(l)} <span class="cnt">${fmt(t)} t</span></button>`;
   }).join('') + '</div>';
   let ma = 0, va = 0, ot = 0, te = 0;
@@ -4702,7 +4705,7 @@ function renderNG073(){
       `<td colspan="7"><span class="caret">▾</span>⚓ <b>${esc(p)}</b> <span class="cnt">· ${new Set(g.map(x => x.ped)).size} ped · ${esc(paisesG)}</span></td><td class="num">${fmt(gm)}</td><td class="num">${fmt(gv)}</td>${otC ? `<td class="num">${fmt(go)}</td>` : ''}</tr>`;
     if (ab) g.forEach(x => {
       const ck = CHECKS[x.k] ? 'checked' : '';
-      const estH = x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
+      const estH = (x.saldo ? '<span class="pill">Saldo</span> ' : '') + x.ests.map(e => `<span class="pill ${NG73_EST[e][1]}">${NG73_EST[e][0]}${e === 'BLOQ' ? ' ' + esc(x.blqs.join('/')) : ''}</span>`).join(' ');
       h += `<tr class="det ${ck ? 'done' : ''}"><td><input type="checkbox" ${ck} onchange="ng73Check(this.dataset.k)" data-k="${esc(x.k)}"></td><td>${esc(x.pais)}</td><td class="mono strike" title="${esc(NG73_SRC[x.csrc])}">${esc(x.ped)}${x.csrc !== 'pedido' && x.csrc !== 'pedido050' ? ' <span class="cli">≈</span>' : ''}</td><td><span class="strike">${esc(x.dest || x.cli)}</span></td>` +
         `<td>${x.fms.map(f => `<span class="pill">${f}</span>`).join(' ') || '<span class="cli">s/f</span>'}</td><td>${estH}</td>` +
         `<td class="mono" style="white-space:normal">${esc(x.ent) || '—'}</td><td class="mono">${x.fent ? fdate(x.fent) : '—'}</td><td class="num">${x.ma > 0.0005 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0.0005 ? fmt(x.va) : '—'}</td>${otC ? `<td class="num">${x.ot > 0.0005 ? fmt(x.ot) : '—'}</td>` : ''}</tr>`;
@@ -4714,7 +4717,7 @@ function renderNG073(){
 function ng073Aoa(soloMarcados, vista){
   const aoa = [['Consolidador','Origen consolidador','Pais','Pedido','Destinatario','Producto','Estado','Entrega','Fecha entrega','Maule t','Valdivia t','Total t','Revisado']];
   (vista ? ng073Vista() : (ng073Data() || [])).filter(x => !soloMarcados || CHECKS[x.k]).forEach(x => aoa.push([x.cons, NG73_SRC[x.csrc], x.pais, x.ped, x.dest || x.cli, x.fmTxt,
-    x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
+    (x.saldo ? 'Saldo < 10 t · ' : '') + x.estTxt, x.ent, x.fent, x.ma, x.va, x.tot, CHECKS[x.k] ? 'SI' : 'NO']));
   return aoa;
 }
 async function ng073Excel(soloMarcados){
