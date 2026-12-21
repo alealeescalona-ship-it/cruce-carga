@@ -4623,6 +4623,42 @@ function ng073Data(){
   list.sort((a, b) => sc(a.cons) - sc(b.cons) || a.cons.localeCompare(b.cons) || a.pais.localeCompare(b.pais) || (a.fent || '9999').localeCompare(b.fent || '9999') || a.ped.localeCompare(b.ped));
   return list;
 }
+// Cuadre con la pestaña 073 (Maule + Valdivia, marítimo, almacén 002): de lo que ahí figura como Bloqueo / Por gestionar /
+// Sin entrega, qué se saca y por qué hasta llegar a lo que muestra esta pantalla.
+function ng073Cuadre(){
+  if (!STK || !STK.rows) return null;
+  const conEmb = embIdx073();
+  const enP09 = new Set(STK.rows.filter(r => r.alm === 'P09' && r.libre > 0).map(r => r.ped));
+  const MOT = [['emb073', 'Con embarque/transporte/nave en el 073 (incluye embarques con Fecha Staking de meses anteriores, que la pestaña 073 cuenta como "Sin entrega")'],
+    ['embDatos', 'Con embarque en Datos o en la 050'], ['hsm', 'Cliente / destinatario HSM'], ['p09', 'Pedido con stock en P09 (semielaborado redirigido)']];
+  const C = {tot: {B: 0, P: 0, S: 0}, mot: {}, mostrado: {B: 0, P: 0, S: 0}};
+  MOT.forEach(([k]) => C.mot[k] = {B: 0, P: 0, S: 0});
+  const KE = {BLOQ: 'B', PORG: 'P', SINE: 'S'};
+  STK.rows.forEach(r => {
+    if ((r.centro !== '1801' && r.centro !== '1802') || (r.alm !== '002' && r.alm !== '2') || esSemi(r) || stkGrupo(r).g !== 'MAR') return;
+    const e = stkEstado(r); if (e === 'GEST') return;
+    const k = KE[e]; C.tot[k] += r.libre;
+    let m = null;
+    if (r.transp || r.nave || r.bk) m = 'emb073';
+    else if (conEmb(r.ped, r.pos)) m = 'embDatos';
+    else if (/HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc)) m = 'hsm';
+    else if (enP09.has(r.ped)) m = 'p09';
+    if (m) C.mot[m][k] += r.libre; else C.mostrado[k] += r.libre;
+  });
+  return {C, MOT};
+}
+function ng073CuadreHtml(){
+  const x = ng073Cuadre(); if (!x) return '';
+  const {C, MOT} = x;
+  const f = v => v > 0.0005 ? fmt(v) : '—', sum = o => o.B + o.P + o.S;
+  const row = (lbl, o, cls) => `<tr class="${cls || ''}"><td style="white-space:normal">${lbl}</td><td class="num">${f(o.B)}</td><td class="num">${f(o.P)}</td><td class="num">${f(o.S)}</td><td class="num"><b>${f(sum(o))}</b></td></tr>`;
+  return `<details style="margin:0 0 10px"><summary style="cursor:pointer;font-weight:700">🧮 Cuadre con la pestaña 073 (por qué esta carga es menor que Bloqueo + Por gestionar + Sin entrega)</summary>` +
+    `<table style="min-width:620px;margin-top:6px"><thead><tr><th>Marítimo Maule + Valdivia, almacén 002</th><th class="num">Bloqueado t</th><th class="num">Por gestionar t</th><th class="num">Sin entrega t</th><th class="num">Total t</th></tr></thead><tbody>` +
+    row('Pestaña 073 (sin semielaborado ni gestionado)', C.tot, 'grp') +
+    MOT.map(([k, l]) => row('− ' + l, C.mot[k])).join('') +
+    row('= Esta pantalla (No gestionada 073)', C.mostrado, 'tot') +
+    `</tbody></table><div class="cli" style="margin-top:4px">Aquí "Bloqueado" y "Por gestionar" (con entrega) se muestran como estado de cada pedido; "Por gestionar" de la pestaña 073 = pedidos con entrega y sin embarque.</div></details>`;
+}
 const NG73_EST = {ENT: ['Con entrega', 'soon'], SINE: ['Sin entrega', ''], BLOQ: ['Bloqueado', 'bad']};
 const NG73_CERR = new Set();
 function ng73Toggle(p){ if (NG73_CERR.has(p)) NG73_CERR.delete(p); else NG73_CERR.add(p); renderNG073(); }
@@ -4654,9 +4690,9 @@ function renderNG073(){
     `<span>Total: <b>${fmt(ma + va + ot)} t</b></span><span class="prog">Marcados: <b>${marc}/${d.length}</b> · con entrega ${fmt(te)} t · solo marítimo Maule/Valdivia, sin embarque/transporte/nave en 073, Datos ni 050, sin pedidos en P09, sin HSM ni semielaborado redirigido · consolidador según Datos (≈ = estimado por cliente o país) · 073 ${esc(STK.file || '')}</span>` +
     `<button class="btn" onclick="ng73All()">${NG73_CERR.size ? '▾ Abrir todo' : '▸ Cerrar todo'}</button><button class="btn" onclick="ng73Reset()">Reiniciar ✓</button>` +
     `<button class="btn" onclick="ng073Excel(true)"><b>⬇ Excel de marcados ✓</b></button><button class="btn" onclick="ng073Excel(false)">📗 Excel todo</button>`;
-  if (!d.length){ $('tbl').innerHTML = '<div class="empty">Sin carga no gestionada en el 073 ✅</div>'; return; }
+  if (!d.length){ $('tbl').innerHTML = ng073CuadreHtml() + '<div class="empty">Sin carga no gestionada en el 073 ✅</div>'; return; }
   const otC = ot > 0.0005;
-  let h = '<table><thead><tr><th>✓</th><th>País</th><th>Pedido</th><th>Destinatario</th><th>Producto</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (otC ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
+  let h = ng073CuadreHtml() + '<table><thead><tr><th>✓</th><th>País</th><th>Pedido</th><th>Destinatario</th><th>Producto</th><th>Estado</th><th>Entrega</th><th>Fecha entrega</th><th class="num">Maule t</th><th class="num">Valdivia t</th>' + (otC ? '<th class="num">Otros t</th>' : '') + '</tr></thead><tbody>';
   [...new Set(d.map(x => x.cons))].forEach(p => {
     const g = d.filter(x => x.cons === p);
     let gm = 0, gv = 0, go = 0; g.forEach(x => { gm += x.ma; gv += x.va; go += x.ot; });
