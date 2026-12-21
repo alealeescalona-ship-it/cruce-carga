@@ -3060,14 +3060,18 @@ function riesgoData(base, sinVentana){
     const yaPaso = g.fcd < dateToISO(hoy0);
     const cesCons = consSol ? (ces[consSol] || 0) : 0;
     const ces1821 = ces['1821'] || 0;
-    const seguro = r3((yaPaso ? 0 : cesCons) + Math.max(ces1821, g.tc || 0));
+    // en tránsito (050, columna TR) se SUMA a lo que ya está en consolidador y 1821; la hoja Datos (tránsito+consolidado) se usa si da más
+    let trT = 0, trU = 0;
+    const trItem = {};
+    g.keys.forEach(k => (idx[k] || []).forEach(r => { const tr = (r.dx || {}).TR; if (tr){ trU += tr[0]; trT = r3(trT + tr[1]); trItem[k] = r3((trItem[k] || 0) + tr[1]); } }));
+    const seguro = r3((yaPaso ? 0 : cesCons) + Math.max(ces1821 + trT, g.tc || 0));
     // unidades ya seguras (Stock Ce. del 050 + Consolidado UN de Datos; si el 050 guardado no las trae, queda null)
     let uCons = 0, u1821 = 0, uniOk = true;
     g.keys.forEach(k => (idx[k] || []).forEach(r => {
       if (r.ceu === undefined){ uniOk = false; return; }
       Object.keys(r.ceu).forEach(c => { if (c === consSol) uCons += r.ceu[c]; else if (c === '1821') u1821 += r.ceu[c]; });
     }));
-    const uniSeg = (yaPaso ? 0 : uCons) + Math.max(u1821, g.cuD || 0);
+    const uniSeg = (yaPaso ? 0 : uCons) + Math.max(u1821 + trU, g.cuD || 0);
     // stock en planta (1801/1802-002) y en tránsito, desde el 050 (para el buscador)
     let uPl = 0, tPl = 0, uTr = 0, tTr = 0;
     g.keys.forEach(k => (idx[k] || []).forEach(r => {
@@ -3075,13 +3079,14 @@ function riesgoData(base, sinVentana){
       ['1801', '1802'].forEach(c => { if (dx[c]){ uPl += dx[c][0]; tPl = r3(tPl + dx[c][1]); } });
       if (dx.TR){ uTr += dx.TR[0]; tTr = r3(tTr + dx.TR[1]); }
     }));
+    g.tr = trT;
     Object.assign(g, {uConsSol: uniOk ? uCons : null, tConsSol: r3(consSol ? (ces[consSol] || 0) : 0), u1821, t1821: r3(ces1821), uPl, tPl, uTr, tTr});
     itemsDet.forEach(it => {
       if (it.sin || !it.ice) return;
       let fu = 0;
       Object.keys(it.ice).forEach(c => { if (c !== consSol && c !== '1821') fu = r3(fu + it.ice[c]); });
       it.fuera = fu;
-      it.seg = r3((yaPaso || !consSol ? 0 : (it.ice[consSol] || 0)) + Math.max(it.ice['1821'] || 0, g.tcK[it.k] || 0));
+      it.seg = r3((yaPaso || !consSol ? 0 : (it.ice[consSol] || 0)) + Math.max((it.ice['1821'] || 0) + (trItem[it.k] || 0), g.tcK[it.k] || 0));
       it.fal = Math.max(0, r3(it.sol - it.seg));
     });
     // RIESGO = lo que FALTA por llegar al solicitado (solicitado - lo ya seguro)
@@ -3337,9 +3342,10 @@ function renderRiesgo(){
         const sn = sub(nv.rows);
         const nk = ck + '||' + nv.nave;
         const nAb = RGON_OPEN.has(nk);
+        RGO_NAVES[nk] = nv;
         const fcdN = nv.rows.map(x => x.fcd).sort()[0], stkN = nv.rows.map(x => x.stk).filter(Boolean).sort()[0];
         const upN = urgPill(urgency(stkN));
-        h += `<tr class="grp lv3 ${nAb ? '' : 'closed'}" onclick="rgoNaveToggle(this.dataset.nk)" data-nk="${esc(nk)}" title="Total de la nave"><td style="padding-left:48px"><span class="caret">▾</span>🚢 <b>${esc(nv.nave) || 'Sin nave'}</b> <span class="cnt">· ${sn.n} ${sn.n === 1 ? 'transporte' : 'transportes'}</span></td>` +
+        h += `<tr class="grp lv3 ${nAb ? '' : 'closed'}" onclick="rgoNaveToggle(this.dataset.nk)" data-nk="${esc(nk)}" title="Total de la nave"><td style="padding-left:48px"><span class="caret">▾</span>🚢 <b>${esc(nv.nave) || 'Sin nave'}</b> <span class="cnt">· ${sn.n} ${sn.n === 1 ? 'transporte' : 'transportes'}</span> <button class="btn" style="padding:1px 7px;font-size:11px" title="Copiar correo a Angélica para autorizar el cierre de este embarque" data-nk="${esc(nk)}" onclick="event.stopPropagation();rgoCorreoNave(this.dataset.nk)">✉️ Correo</button></td>` +
           `<td class="mono"><b>${fdate(fcdN)}</b></td><td><span class="${upN.cls} mono"><b>${fdate(stkN)}</b>${upN.mark}</span></td><td colspan="2" class="cli">total nave</td>${celdas(sn)}</tr>`;
         if (nAb) nv.rows.forEach(x => h += fila(x));
       });
@@ -3451,6 +3457,32 @@ async function compExcel(){
   const wb = new ExcelJS.Workbook();
   addSheetTable(wb, 'Carga compartida 050', aoa, 98);
   saveFile('carga_compartida_' + dateToISO(new Date()) + '.xlsx', await wb.xlsx.writeBuffer());
+}
+const RGO_NAVES = {};
+// Correo por nave: pide a Angélica autorizar el cierre del embarque con lo que haya en planta (almacén 02 y 09) o stock pendiente
+function rgoCorreoNave(nk){
+  const nv = RGO_NAVES[nk]; if (!nv) return;
+  const rows = nv.rows;
+  const cons = [...new Set(rows.map(x => x.consNom))].join(' / ');
+  const ff = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
+  const th = 'border:1px solid #999;background:#1f4e79;color:#fff;padding:3px 8px;text-align:center', td = 'border:1px solid #999;padding:3px 8px';
+  let fal = 0, sol = 0, seg = 0;
+  rows.forEach(x => { fal = r3(fal + x.fal); sol = r3(sol + x.tonSol); seg = r3(seg + x.seguro); });
+  let t = `<table style="border-collapse:collapse;${ff}"><tr><td style="${th}">Transporte</td><td style="${th}">Consolidador</td><td style="${th}">Corte doc.</td><td style="${th}">Stk Máximo</td><td style="${th}">Solicitado t</td><td style="${th}">Consolidador + 1821 + tránsito t</td><td style="${th}">Faltan t</td></tr>`;
+  rows.forEach(x => {
+    t += `<tr><td style="${td}">${esc(String(x.ntr || '').replace(/^0+/, '')) || '—'}</td><td style="${td}">${esc(x.consNom)}</td><td style="${td}text-align:center">${fdate(x.fcd)}</td><td style="${td}text-align:center">${fdate(x.stk)}</td>` +
+      `<td style="${td}text-align:center">${fmt(x.tonSol)}</td><td style="${td}text-align:center">${fmt(x.seguro)}</td><td style="${td}text-align:center;font-weight:bold${x.fal > 0.0005 ? ';color:#c00' : ''}">${fmt(x.fal)}</td></tr>`;
+  });
+  t += `<tr><td style="${td}font-weight:bold" colspan="4">Total nave</td><td style="${td}text-align:center;font-weight:bold">${fmt(sol)}</td><td style="${td}text-align:center;font-weight:bold">${fmt(seg)}</td><td style="${td}text-align:center;font-weight:bold;color:#c00">${fmt(fal)}</td></tr></table>`;
+  const frase = 'Angélica, por favor autorizar a cerrar este embarque con las unidades que aparezcan en planta en almacén 02 y almacén 09 o stock pendiente.';
+  const html = `<div style="${ff}"><p>Buenas tardes</p><p>${frase}</p><p><b>Nave: ${esc(nv.nave) || 'Sin nave'}</b> · Consolidador: ${esc(cons)}</p>${t}<p>Quedo atento. Saludos.</p></div>`;
+  const plano = 'Buenas tardes\n\n' + frase + '\n\nNave: ' + (nv.nave || 'Sin nave') + ' · Consolidador: ' + cons + '\n' +
+    rows.map(x => `Transporte ${String(x.ntr || '').replace(/^0+/, '') || '—'} · corte doc ${fdate(x.fcd)} · stk máx ${fdate(x.stk)} · solicitado ${fmt(x.tonSol)} t · faltan ${fmt(x.fal)} t`).join('\n') + '\n\nQuedo atento. Saludos.';
+  const done = () => toast('Correo de la nave ' + (nv.nave || '') + ' copiado: pégalo en Outlook/Gmail');
+  try {
+    const item = new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plano], {type: 'text/plain'})});
+    navigator.clipboard.write([item]).then(done, () => fallbackCopy(html, done));
+  } catch(e){ fallbackCopy(html, done); }
 }
 const RGOS_CERR = new Set();
 const RGOC_CERR = new Set();
