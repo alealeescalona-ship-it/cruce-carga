@@ -288,15 +288,15 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB RESUMEN ============ -->
   <section id="sec_resumen" style="display:none">
-    <div class="seclbl">Resumen marítimo con 073 + 050 (no depende de la hoja Datos)</div>
-    <div id="res7350"></div>
+    <div class="ctrl"><div class="subtabs" id="spTabs_resumen"></div></div>
+    <div class="spg" data-sp="resumen" data-t="Resumen con Datos">
     <div class="seclbl">Estado de la operación — embarques por Stk Máximo</div>
     <div class="kpis" id="resEstado"></div>
     <div id="resDist"></div>
     <div class="band3">
       <div class="card">
         <div class="cardh"><b>🚢 Prioridades de embarque</b><button class="btn mini" onclick="irTab('prio')">Ver todas →</button></div>
-        <p class="note" style="margin:0 0 8px">Naves más urgentes por Stk Máximo · doble clic = pedidos.</p>
+        <p class="note" style="margin:0 0 8px">Naves urgentes (Stk Máximo de hoy a 3 días) · doble clic = pedidos.</p>
         <div id="resNaves"></div>
       </div>
       <div class="card">
@@ -335,6 +335,11 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <div class="secttl">⏰ Fin ready posterior al corte documental</div>
     <p class="note">Embarques <b>pendientes</b> (sin contabilizar) donde la fecha fin ready cae DESPUÉS del corte documental — no alcanzan a estar listos.</p>
     <div class="tblbox"><div id="resReady"></div></div>
+    </div>
+    <div class="spg" data-sp="resumen" data-t="Resumen 073 + 050">
+    <div class="seclbl">Resumen marítimo con 073 + 050 (no depende de la hoja Datos)</div>
+    <div id="res7350"></div>
+    </div>
   </section>
 
   <!-- ============ TAB SIMULADOR ============ -->
@@ -3765,7 +3770,7 @@ function spSet(sec, i){
   const bar = $('spTabs_' + sec);
   if (bar) bar.innerHTML = gs.map((g, k) => `<button class="subtab ${k === i ? 'active' : ''}" onclick="spSet('${sec}',${k})">${esc(g.dataset.t)}</button>`).join('');
 }
-function spInit(){ ['prio', 'stock'].forEach(s => spSet(s, SPSEL[s] || 0)); }
+function spInit(){ ['resumen', 'prio', 'stock'].forEach(s => spSet(s, SPSEL[s] || 0)); }
 // explicaciones largas plegadas (los textos fijos de cada pestaña; los que se arman con datos no se tocan)
 function plegarNotas(){
   document.querySelectorAll('section p.note:not([id])').forEach(p => {
@@ -3957,17 +3962,17 @@ function renderRes7350(){
     '</div>';
   // prioridades de embarque con el 050 (nave, stk máximo, pila/rollo)
   if (E050){
-    const todas = prio050Data().slice().sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
+    const todas = prio050Data().filter(x => urgency(x.stk) === 'warn').sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
     const top = todas.slice(0, 8);
     if (top.length){
-      h += '<div class="tblbox"><div><table style="min-width:620px"><thead><tr><th>Prioridad de embarque (050)</th><th>Stk Máx</th><th class="num">Pila t</th><th class="num">Rollo t</th><th class="num">Total t</th></tr></thead><tbody>';
+      h += '<div class="tblbox"><div><table style="min-width:620px"><thead><tr><th>Prioridades urgentes (050)</th><th>Stk Máx</th><th class="num">Pila t</th><th class="num">Rollo t</th><th class="num">Total t</th></tr></thead><tbody>';
       top.forEach(x => {
         const up = urgPill(urgency(x.stk));
         h += `<tr class="det"><td><b>${esc(x.nave)}</b><span class="cli" style="display:block;font-size:11px">${esc(x.cons)}</span></td><td><span class="${up.cls} mono">${fdate(x.stk)}${up.mark}</span></td>` +
           `<td class="num">${(x.tp || 0) > 0.05 ? fmt(x.tp) : '—'}</td><td class="num">${(x.tr || 0) > 0.05 ? fmt(x.tr) : '—'}</td><td class="num"><b>${fmt(x.ma + x.va)}</b></td></tr>`;
       });
-      h += '</tbody></table></div></div>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques más en Prioridades naves → «Prioridades 050».</p>` : '');
-    } else h += '<div class="empty">Sin embarques con stock en planta en el 050.</div>';
+      h += '</tbody></table></div></div>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques urgentes más en Prioridades naves → «Prioridades 050».</p>` : '');
+    } else h += '<div class="empty">Sin embarques urgentes en el 050 ✅</div>';
   } else h += '<div class="empty">Sube el <b>050</b> para ver las prioridades de embarque.</div>';
   el.innerHTML = h;
 }
@@ -4164,7 +4169,8 @@ function renderResumen(){
   }
   // Prioridades de embarque (tarjeta compacta: las naves más urgentes por Stk Máximo)
   if (DET){
-    const todas = prioData().slice().sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
+    // el resumen muestra solo las URGENTES (Stk Máximo entre hoy y 3 días); las vencidas se ven en Prioridades
+    const todas = prioData().filter(x => urgency(x.stk) === 'warn').sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
     const top = todas.slice(0, 6);
     if (top.length){
       let h = '<table style="min-width:0"><thead><tr><th>Nave</th><th>Stk Máx</th><th class="num">Ton</th></tr></thead><tbody>';
@@ -4172,9 +4178,9 @@ function renderResumen(){
         const up = urgPill(urgency(x.stk));
         h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prioModal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.sem || '')}"><td><b>${esc(x.nave)}</b><span class="cli" style="display:block;font-size:11px">${esc(x.cons)}</span></td><td><span class="${up.cls} mono">${fdate(x.stk)}${up.mark}</span></td><td class="num">${fmt(x.ma + x.va)}</td></tr>`;
       });
-      h += '</tbody></table>' + (todas.length > top.length ? `<p class="note" style="margin:8px 0 0">+ ${todas.length - top.length} naves más en Prioridades.</p>` : '');
+      h += '</tbody></table>' + (todas.length > top.length ? `<p class="note" style="margin:8px 0 0">+ ${todas.length - top.length} naves urgentes más en Prioridades.</p>` : '');
       $('resNaves').innerHTML = h;
-    } else $('resNaves').innerHTML = '<div class="empty">Sin naves pendientes ✅</div>';
+    } else $('resNaves').innerHTML = '<div class="empty">Sin naves urgentes ✅</div>';
     // Fin ready posterior al corte documental
     const rdy = DET.ready || [];
     const refCell = o => `<td class="mono">${o.ents && o.ents.length ? esc(o.ents.join(', ')) : '—'}</td><td class="mono">${o.trs && o.trs.length ? esc(o.trs.join(', ')) : '—'}</td>`;
