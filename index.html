@@ -4369,8 +4369,8 @@ function dibujaSimImg(cv, rows, nombre){
   });
   // ---- gráfico: stock al cierre (barras W, línea W+U)
   const cx0 = M + 54, cx1 = W - M, cy0 = 190, cy1 = 360;
-  g.fillStyle = '#12304f'; font(16, true); g.fillText('Stock al cierre del día (t)', M, 172);
-  const vals = rows.flatMap(x => [x.fin, x.totFin]);
+  g.fillStyle = '#12304f'; font(16, true); g.fillText('Stock W inicial del día (t)', M, 172);
+  const vals = rows.flatMap(x => [x.ini, x.ini + x.stockU]);
   let mx = Math.max(...vals, 1), mn = Math.min(0, ...vals);
   mx = mx * 1.12;
   const Y = v => cy1 - (v - mn) / (mx - mn) * (cy1 - cy0);
@@ -4382,16 +4382,16 @@ function dibujaSimImg(cv, rows, nombre){
   }
   const bw = (cx1 - cx0) / rows.length;
   rows.forEach((x, i) => {
-    const xc = cx0 + bw * i + bw / 2, y0 = Y(0), y1 = Y(x.fin);
-    g.fillStyle = x.fin < 0 ? '#c0392b' : '#2f6fb5';
+    const xc = cx0 + bw * i + bw / 2, y0 = Y(0), y1 = Y(x.ini);
+    g.fillStyle = x.ini < 0 ? '#c0392b' : '#2f6fb5';
     g.fillRect(xc - bw * 0.28, Math.min(y0, y1), bw * 0.56, Math.abs(y0 - y1));
-    g.textAlign = 'center'; g.fillStyle = '#12304f'; font(11, true); g.fillText(nF(x.fin), xc, Math.min(y0, y1) - 5);
+    g.textAlign = 'center'; g.fillStyle = '#12304f'; font(11, true); g.fillText(nF(x.ini), xc, Math.min(y0, y1) - 5);
     g.fillStyle = rojo(x.f) ? '#c0392b' : '#5b6b7d'; font(11, rojo(x.f)); g.fillText(lbl(x.f), xc, cy1 + 16);
   });
   g.strokeStyle = '#2e9e6b'; g.fillStyle = '#2e9e6b'; g.lineWidth = 2.5; g.beginPath();
-  rows.forEach((x, i) => { const xc = cx0 + bw * i + bw / 2; if (i) g.lineTo(xc, Y(x.totFin)); else g.moveTo(xc, Y(x.totFin)); });
+  rows.forEach((x, i) => { const xc = cx0 + bw * i + bw / 2; if (i) g.lineTo(xc, Y(x.ini + x.stockU)); else g.moveTo(xc, Y(x.ini + x.stockU)); });
   g.stroke();
-  rows.forEach((x, i) => { g.beginPath(); g.arc(cx0 + bw * i + bw / 2, Y(x.totFin), 4, 0, 6.2832); g.fill(); });
+  rows.forEach((x, i) => { g.beginPath(); g.arc(cx0 + bw * i + bw / 2, Y(x.ini + x.stockU), 4, 0, 6.2832); g.fill(); });
   g.textAlign = 'left'; font(12);
   g.fillStyle = '#2f6fb5'; g.fillRect(W - 330, 160, 14, 10); g.fillStyle = '#12304f'; g.fillText('Stock W', W - 311, 170);
   g.fillStyle = '#2e9e6b'; g.fillRect(W - 240, 160, 14, 10); g.fillStyle = '#12304f'; g.fillText('Stock W + U', W - 221, 170);
@@ -4408,11 +4408,11 @@ function dibujaSimImg(cv, rows, nombre){
     g.strokeStyle = r ? '#c0392b' : '#cfd8e3'; g.lineWidth = 1; g.strokeRect(px + 3.5, py + 3.5, cw - 7, ch - 7);
     g.textAlign = 'left'; g.fillStyle = r ? '#c0392b' : '#12304f'; font(15, true);
     g.fillText(isoToDate(x.f).getDate() + ' ' + mes[isoToDate(x.f).getMonth()] + (esFeriado(x.f) ? ' · feriado' : ''), px + 12, py + 24);
-    const linea = [['UT', nF(x.ut)], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ['W', nF(x.fin) + ' t'], ['W+U', nF(x.totFin) + ' t']];
+    const linea = [['UT', nF(x.ut)], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ["W fin", nF(x.fin) + " t"], ["W+U fin", nF(x.totFin) + " t"]];
     linea.forEach((l, j) => {
       const yy = py + 46 + j * 20;
       g.textAlign = 'left'; g.fillStyle = '#5b6b7d'; font(12); g.fillText(l[0], px + 12, yy);
-      g.textAlign = 'right'; g.fillStyle = (l[0] === 'W' && x.fin < 0) ? '#c0392b' : '#12304f'; font(13, true); g.fillText(l[1], px + cw - 12, yy);
+      g.textAlign = 'right'; g.fillStyle = (l[0] === "W fin" && x.fin < 0) ? '#c0392b' : '#12304f'; font(13, true); g.fillText(l[1], px + cw - 12, yy);
     });
   });
   g.textAlign = 'left'; g.fillStyle = '#8795a5'; font(11);
@@ -5420,11 +5420,11 @@ function renderPrio(){
   fillSelect('fPNave', 'Nave: todas', [...new Set(all.map(x => x.nave))].sort());
   const {list, ord} = prioView();
   if (!list.length){ $('tblPrio').innerHTML = '<div class="empty">Sin naves con los filtros actuales.</div>'; return; }
-  let h = '<table><thead><tr><th>Consolidador</th><th>Corte doc.</th><th>Stk Máximo</th><th>Nave</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Consolidador</th><th>Corte doc.</th><th>Stk Máximo</th><th>Nave</th><th class="num">Ton</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
   let tm = 0, tv = 0, tp = 0, trr = 0;
   const fila = (x, sangria) => {
     const up = urgPill(urgency(x.stk));
-    return `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prioModal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.sem || '')}"><td${sangria ? ' style="padding-left:30px"' : ''}>${esc(x.cons)}</td><td class="mono">${fdate(x.fcd)}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td><b>${esc(x.nave)}</b></td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
+    return `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prioModal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.sem || '')}"><td${sangria ? ' style="padding-left:30px"' : ''}>${esc(x.cons)}</td><td class="mono">${fdate(x.fcd)}</td><td><span class="${up.cls} mono"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td><b>${esc(x.nave)}</b></td><td class="num">${(PRIO_PL === 'Maule' ? x.ma : x.va) > 0 ? fmt(PRIO_PL === 'Maule' ? x.ma : x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
   };
   if (ord === 'cons'){
     // ordenado por consolidador: cada consolidador es un grupo desplegable con sus subtotales
@@ -5435,13 +5435,13 @@ function renderPrio(){
       g.rows.forEach(x => { sm += x.ma; sv += x.va; sp += x.tp; sr += x.tr; });
       tm += sm; tv += sv; tp += sp; trr += sr;
       const abierto = !PRIOC_CERR.has(g.cons);
-      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="prioConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(sm)}</b></td><td class="num"><b>${fmt(sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
+      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="prioConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(PRIO_PL === 'Maule' ? sm : sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
       if (abierto) g.rows.forEach(x => { h += fila(x, true); });
     });
   } else {
     list.forEach(x => { h += fila(x, false); tm += x.ma; tv += x.va; tp += x.tp; trr += x.tr; });
   }
-  h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr>`;
+  h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(PRIO_PL === 'Maule' ? tm : tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr>`;
   h += '</tbody></table>';
   $('tblPrio').innerHTML = h;
 }
@@ -5468,7 +5468,7 @@ function renderPrio050(){
       ((nOtra || nSin) ? ' · con solo el 050: corte = fecha en destino + 2' : '') + ' · <b>Stk Máx = corte doc. − 1 día</b> (fin de semana → viernes)' +
       (DET && !DET.cortes ? ' · <b>vuelve a subir el detalle de hoy para calzar más transportes</b>' : '') +
       (DET && DET.cortes && !DET.cortes.trNv ? ' · <b>vuelve a subir el detalle de hoy para comparar las naves</b>' : '') + '</div>';
-    h += '<table><thead><tr><th>Consolidador / Nave</th><th>Corte doc.</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Maule t</th><th class="num">Valdivia t</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
+    h += '<table><thead><tr><th>Consolidador / Nave</th><th>Corte doc.</th><th>Stk Máximo</th><th>Origen fecha</th><th class="num">Ton</th><th>Formato</th><th class="num">Pila t</th><th class="num">Rollo t</th></tr></thead><tbody>';
     // grupos por consolidador desplegables (clic en la fila del consolidador)
     const grupos = [];
     list.forEach(x => { let g = grupos.find(y => y.cons === x.cons); if (!g){ g = {cons: x.cons, rows: []}; grupos.push(g); } g.rows.push(x); });
@@ -5478,7 +5478,7 @@ function renderPrio050(){
       g.rows.forEach(x => { sm += x.ma; sv += x.va; sp += x.tp; sr += x.tr; });
       tm += sm; tv += sv; tp += sp; trr += sr;
       const abierto = !P050C_CERR.has(g.cons);
-      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="p050ConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(sm)}</b></td><td class="num"><b>${fmt(sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
+      h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="p050ConsToggle(this.dataset.c)" data-c="${esc(g.cons)}"><td colspan="4"><span class="caret">▾</span>⚓ <b>${esc(g.cons)}</b> <span class="cnt">· ${g.rows.length} ${g.rows.length === 1 ? 'nave' : 'naves'}</span></td><td class="num"><b>${fmt(PRIO_PL === 'Maule' ? sm : sv)}</b></td><td></td><td class="num"><b>${fmt(sp)}</b></td><td class="num"><b>${fmt(sr)}</b></td></tr>`;
       if (!abierto) return;
       g.rows.forEach(x => {
         const up = urgPill(urgency(x.stk));
@@ -5488,16 +5488,16 @@ function renderPrio050(){
         else if (x.stkSrc === '050n'){ srcTip = 'En Datos este transporte va en ' + (x.naveDatos || 'otra nave') + ': se usa el 050 (corte = fecha en destino ' + fdate(x.fdest) + ' + 2; Stk Máx = corte − 1)'; srcPill = '<span class="pill warn" title="' + esc(srcTip) + '">050 · otra nave en Datos</span>'; }
         else { srcTip = 'No calza con la hoja Datos: corte = fecha en destino ' + fdate(x.fdest) + ' + 2; Stk Máx = corte − 1'; srcPill = '<span class="pill warn" title="' + srcTip + '">050</span>'; }
         const corteCell = x.fcdDet ? '<b>' + fdate(x.fcdDet) + '</b>' : `<span title="Fecha en destino + 2 días (050)">${fdate(x.corte)} <span class="cli" style="font-size:10px">050</span></span>`;
-        h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td style="padding-left:30px"><b>${esc(x.nave)}</b>${x.stkSrc === '050n' ? `<span class="cli" style="display:block;font-size:11px">Datos: ${esc(x.naveDatos)}</span>` : ''}</td><td class="mono">${corteCell}</td><td><span class="${up.cls} mono" title="${esc(srcTip)}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${x.ma > 0 ? fmt(x.ma) : '—'}</td><td class="num">${x.va > 0 ? fmt(x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
+        h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos pendientes de esta nave" ondblclick="prio050Modal(this.dataset.c, this.dataset.n, this.dataset.s)" data-c="${esc(x.cons)}" data-n="${esc(x.nave)}" data-s="${esc(x.k)}"><td style="padding-left:30px"><b>${esc(x.nave)}</b>${x.stkSrc === '050n' ? `<span class="cli" style="display:block;font-size:11px">Datos: ${esc(x.naveDatos)}</span>` : ''}</td><td class="mono">${corteCell}</td><td><span class="${up.cls} mono" title="${esc(srcTip)}"><b>${fdate(x.stk)}</b>${up.mark}</span></td><td>${srcPill}</td><td class="num">${(PRIO_PL === 'Maule' ? x.ma : x.va) > 0 ? fmt(PRIO_PL === 'Maule' ? x.ma : x.va) : '—'}</td>${fmtCeldas(x)}</tr>`;
       });
     });
-    h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(tm)}</td><td class="num">${fmt(tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr></tbody></table>`;
+    h += `<tr class="tot"><td colspan="4">Total general (${list.length} naves)</td><td class="num">${fmt(PRIO_PL === 'Maule' ? tm : tv)}</td><td></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(trr)}</td></tr></tbody></table>`;
     $('tblPrio050').innerHTML = h;
   }
   const sia = siamesData();
   const conPeso = sia.filter(s => s.ma > 0 || s.va > 0);
   if (!sia.length){ $('tblSiames').innerHTML = '<div class="empty">Sin pallets siames en el 050 ✅</div>'; return; }
-  let h2 = '<table><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo pallet</th><th>Consolidador</th><th>Nave</th><th class="num">Ítems</th><th class="num">Maule t</th><th class="num">Valdivia t</th></tr></thead><tbody>';
+  let h2 = '<table><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo pallet</th><th>Consolidador</th><th>Nave</th><th class="num">Ítems</th><th class="num">Ton</th></tr></thead><tbody>';
   let stm = 0, stv = 0;
   (conPeso.length ? conPeso : sia).forEach(s => {
     stm += s.ma; stv += s.va;
