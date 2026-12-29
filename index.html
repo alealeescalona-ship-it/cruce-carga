@@ -341,12 +341,9 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <div class="seclbl">Estado de la operación — embarques por Stk Máximo (050)</div>
     <div class="kpis" id="resEstado2"></div>
     <div id="resDist2"></div>
-    <div class="band3">
-      <div class="card">
-        <div class="cardh"><b>🚢 Prioridades de embarque (050)</b><button class="btn mini" onclick="irTab('prio')">Ver todas →</button></div>
-        <p class="note" style="margin:0 0 8px">Embarques urgentes (Stk Máximo de hoy a 3 días).</p>
-        <div id="resNaves2"></div>
-      </div>
+    <div class="secttl">🚢 Prioridades de embarque (050) — urgentes (Stk Máximo de hoy a 3 días)</div>
+    <div class="tblbox"><div id="resNaves2"></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px">
       <div class="card">
         <div class="cardh"><b>📊 Operación del día (078)</b><button class="btn mini" onclick="irTab('plan')">Ver detalle →</button></div>
         <div id="resOpDia2"></div>
@@ -425,6 +422,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB PRIORIDADES ============ -->
   <section id="sec_prio" style="display:none">
+    <div class="ctrl"><div class="subtabs" id="prioPlBar"></div></div>
     <div class="ctrl"><div class="subtabs" id="spTabs_prio"></div></div>
     <div class="spg" data-sp="prio" data-t="Prioridades (Datos)">
     <p class="note">Carga <b>gestionada</b> (marítimo · embarque real · status SM Pendiente) con stock en planta. <b>Stk Máximo</b> = fecha corte documental − 2 días; si cae sábado o domingo se adelanta a viernes. <b style="color:#b91c1c">VENCIDA ⛔</b> = Stk Máximo ya pasado · <b style="color:#c2410c">URGENTE ⚠️</b> = entre hoy y 3 días · <b style="color:#a16207">PRÓXIMA 🕒</b> = 4 a 5 días · <b style="color:#00875a">NORMAL ✅</b> = más de 5 días. <b>Doble clic en una nave</b> = ventana con transporte, cliente, pedido e ítem pendientes.</p>
@@ -495,28 +493,19 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB STOCK 073 ============ -->
   <section id="sec_stock" style="display:none">
-    <div class="ctrl"><div class="subtabs" id="spTabs_stock"></div></div>
-    <div class="spg" data-sp="stock" data-t="Stock por centro">
     <p class="note" id="stockNote"></p>
     <div class="ctrl"><div class="subtabs" id="stkCentros"></div></div>
     <div class="kpis" id="stkKpis"></div>
     <div class="secttl">Stock W en <span id="stkCentroNom"></span></div>
     <div class="tblbox"><div id="tblStock"></div></div>
-    </div>
-    <div class="spg" data-sp="stock" data-t="Destinos">
     <div class="secttl">📊 Destinos con mayor carga Por Gestionar y Sin Entrega</div>
     <div class="tblbox" style="padding:14px"><div id="chartDest"></div></div>
-    </div>
-    <div class="spg" data-sp="stock" data-t="Antigüedad">
     <div class="secttl">📅 Antigüedad del stock por pedido (año → mes)</div>
     <p class="note">Mes y año tomados del número de pedido (OE0 + mes + año). Haz clic en un año para desplegar sus meses. Incluye la regla: embarque con Fecha Staking anterior al mes en curso cuenta como Sin Entrega.</p>
     <div class="tblbox"><div id="tblAging"></div></div>
-    </div>
-    <div class="spg" data-sp="stock" data-t="Detalle por categoría">
     <div class="secttl">Detalle por categoría</div>
     <div class="subtabs"><select id="stkCat" onchange="renderStockDet()" class="btn"></select></div>
     <div class="tblbox"><div id="tblStockDet"></div></div>
-    </div>
   </section>
 
   <!-- ============ TAB CIERRES DE NAVE ============ -->
@@ -2098,11 +2087,12 @@ function sumaFormato(o, t, f){
   if (f.fm === 'P') o.tp = r3(o.tp + t); else if (f.fm === 'R') o.tr = r3(o.tr + t); else o.to = r3(o.to + t);
   if (f.src) o.fsrc[f.src] = true;
 }
-function prio050Data(){
+function prio050Data(pl){
   const idx = DET ? detPrioIdx() : null;
   const fmtOf = formatoIdx();
   const map = {};
-  ((E050 && E050.rows) || []).forEach(r => {
+  ((E050 && E050.rows) || []).forEach(r0 => {
+    const r = pl ? Object.assign({}, r0, {ma: pl === 'Maule' ? r0.ma : 0, va: pl === 'Valdivia' ? r0.va : 0}) : r0;
     if (r.ma <= 0 && r.va <= 0) return;
     const inf = p050Info(r, idx);
     const o = map[inf.k] || (map[inf.k] = {k: inf.k, cons: r.cons, fdest: r.fdest, nave: r.nave, sem: inf.k, ma: 0, va: 0, peds: [], trs: [], fcdDet: null, stkSrc: '050', naveDatos: '', tp: 0, tr: 0, to: 0, fsrc: {}});
@@ -3801,11 +3791,11 @@ function spSet(sec, i){
   const bar = $('spTabs_' + sec);
   if (bar) bar.innerHTML = gs.map((g, k) => `<button class="subtab ${k === i ? 'active' : ''}" onclick="spSet('${sec}',${k})">${esc(g.dataset.t)}</button>`).join('');
 }
-function spInit(){ ['resumen', 'prio', 'stock'].forEach(s => spSet(s, SPSEL[s] || 0)); }
+function spInit(){ ['resumen', 'prio'].forEach(s => spSet(s, SPSEL[s] || 0)); }
 // explicaciones largas plegadas (los textos fijos de cada pestaña; los que se arman con datos no se tocan)
 function plegarNotas(){
   document.querySelectorAll('section p.note:not([id])').forEach(p => {
-    if (p.closest('details.como') || p.textContent.length < 170) return;
+    if (p.closest('details.como') || p.closest('#sec_stock') || p.textContent.length < 170) return;
     const d = document.createElement('details'); d.className = 'como';
     const s = document.createElement('summary'); s.textContent = 'ℹ️ Cómo funciona';
     p.before(d); d.appendChild(s); d.appendChild(p);
@@ -4039,13 +4029,13 @@ function renderRes7350(){
     const todas = prio050Data().filter(x => urgency(x.stk) === 'warn').sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
     const top = todas.slice(0, 8);
     if (top.length){
-      h += '<div class="tblbox"><div><table style="min-width:620px"><thead><tr><th>Prioridades urgentes (050)</th><th>Stk Máx</th><th class="num">Pila t</th><th class="num">Rollo t</th><th class="num">Total t</th></tr></thead><tbody>';
+      h += '<table style="min-width:0;width:100%"><thead><tr><th>Embarque urgente (050)</th><th>Stk Máx</th><th class="num">Pila t</th><th class="num">Rollo t</th><th class="num">Total t</th></tr></thead><tbody>';
       top.forEach(x => {
         const up = urgPill(urgency(x.stk));
         h += `<tr class="det"><td><b>${esc(x.nave)}</b><span class="cli" style="display:block;font-size:11px">${esc(x.cons)}</span></td><td><span class="${up.cls} mono">${fdate(x.stk)}${up.mark}</span></td>` +
           `<td class="num">${(x.tp || 0) > 0.05 ? fmt(x.tp) : '—'}</td><td class="num">${(x.tr || 0) > 0.05 ? fmt(x.tr) : '—'}</td><td class="num"><b>${fmt(x.ma + x.va)}</b></td></tr>`;
       });
-      h += '</tbody></table></div></div>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques urgentes más en Prioridades naves → «Prioridades 050».</p>` : '');
+      h += '</tbody></table>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques urgentes más en Prioridades naves → «Prioridades 050».</p>` : '');
     } else h += '<div class="empty">Sin embarques urgentes en el 050 ✅</div>';
   } else h += '<div class="empty">Sube el <b>050</b> para ver las prioridades de embarque.</div>';
   $('resNaves2').innerHTML = h;
@@ -4303,17 +4293,25 @@ function imgSimModal(){
   openModal('🖼 Generar imagen del Simulador — ' + esc(simCentros()[c] || c),
     `<p class="note">Se dibuja en tu navegador (PNG); no se envía nada a ningún servicio. Deja vacío el stock inicial para usar el del simulador. Si pones el <b>stock del día siguiente</b>, la producción del primer día = stock siguiente − stock inicial + despacho (lo escrito a mano en la tabla del simulador sigue mandando en los demás días).</p>
      <div class="summary" style="gap:12px;flex-wrap:wrap">
-       <label>Desde <input id="imgDesde" type="date" value="${hoy}" ${inp}></label>
+       <label>Desde <input id="imgDesde" type="date" value="${hoy}" ${inp} onchange="imgSimHint()"></label>
        <label>Días (2 a 14) <input id="imgDias" type="number" min="2" max="14" value="7" style="width:70px;padding:4px"></label>
        <label>Stock inicial (t) <input id="imgIni" type="number" step="1" placeholder="auto" ${inp}></label>
        <label>Stock del día siguiente (t) <input id="imgSig" type="number" step="1" placeholder="opcional" ${inp}></label>
        <button class="btn" onclick="imgSimGenerar()">Generar</button>
-     </div><div id="imgSimOut" style="margin-top:10px"></div>`);
+     </div><p class="note" id="imgHint" style="margin-top:8px"></p><div id="imgSimOut" style="margin-top:10px"></div>`);
+  imgSimHint();
+}
+// muestra lo que dice el Simulador para la fecha elegida (la imagen usa exactamente esos valores salvo que escribas otros)
+function imgSimHint(){
+  const el = $('imgHint'); if (!el) return;
+  const f = $('imgDesde').value, x = simFilas(SIM.centro, null, f).find(r => r.f === f);
+  el.innerHTML = x ? `Simulador al ${fdate(f)}: <b>stock W inicial ${nf0.format(x.ini)} t</b> · <b>Stock U ${nf0.format(x.stockU)} t</b> · UT ${nf0.format(x.ut)} · despacho ${nf0.format(x.desp)} t · producción ${nf0.format(x.prod)} t` : 'Esa fecha está fuera del rango del Simulador (desde el 1 del mes en curso).';
 }
 function imgSimFilas(c, desde, dias, iniUser, sigUser){
   const hasta = dateToISO(new Date(isoToDate(desde).getTime() + (dias - 1) * 86400000));
-  const todas = simFilas(c, desde, hasta);
-  const idx = todas.findIndex(x => x.f === desde);
+  // mismas filas que la tabla del Simulador (stock inicial del día y Stock U salen de ahí); solo se alarga el final si hace falta
+  const todas = simFilas(c, null, hasta);
+  const idx = Math.max(0, todas.findIndex(x => x.f === desde));
   const rows = todas.slice(idx, idx + dias).map(x => Object.assign({}, x));
   let stock = iniUser !== null ? iniUser : rows[0].ini;
   rows.forEach((x, i) => {
@@ -4448,8 +4446,18 @@ function simDia(f, campo, v){
 // UT (transportes distintos con ton netas > 0) y toneladas netas de un día para un centro, desde el historial 0782; null si no hay ese día
 function real0782(centro, f){
   const d = HIST0782.dias[f], pl = centro === '1801' ? 'Maule' : (centro === '1802' ? 'Valdivia' : '');
-  if (!d || !pl || !d.tr) return null;
-  return {ut: (d.tr[pl] || []).length, t: (d.ton && d.ton[pl]) || 0};
+  if (!pl) return null;
+  const sumaPl = src => { let t = 0; Object.values(src || {}).forEach(c => Object.values(c).forEach(v => { t += v[0] + v[1] + v[2]; })); return r3(t); };
+  if (d && d.tr) return {ut: (d.tr[pl] || []).length, t: (d.ton && d.ton[pl]) || 0};
+  // día guardado con una versión anterior (sin transportes): toneladas de la planta y UT estimadas con t/UT hasta que se vuelva a subir ese día
+  if (d && d.pp){ const t = sumaPl(d.pp[pl]); return {ut: Math.round(t / CFG.tDesp * 10) / 10, t, est: true}; }
+  // día de la 078 cargada (aún sin 0782 de ese día): se cuenta igual para que el simulador no quede en cero
+  if (SAP && SAP.despPl && SAP.fmin != null && serialToISO(SAP.fmin) === f){
+    const t = sumaPl(SAP.despPl[pl]);
+    let ids = new Set(); Object.values((SAP.trPl || {})[pl] || {}).forEach(c => Object.values(c).forEach(v => ['p', 'r', 'o'].forEach(k => (v[k] || []).forEach(id => ids.add(id)))));
+    return {ut: ids.size || Math.round(t / CFG.tDesp * 10) / 10, t, fuente078: true};
+  }
+  return null;
 }
 function simFilas(c, desdeISO, hastaISO){
   const ini = simIniFor(c);
@@ -5345,11 +5353,14 @@ function render(){
 }
 
 // ================== TAB PRIORIDADES ==================
-function prioData(){
+// pl = 'Maule' o 'Valdivia' deja solo las toneladas de esa planta; sin pl = ambas
+function prioData(pl){
   const rows = gPend();
   const fmtOf = formatoIdx();
   const map = {};
-  rows.forEach(r => {
+  rows.forEach(r0 => {
+    const r = pl ? Object.assign({}, r0, {ma: pl === 'Maule' ? r0.ma : 0, va: pl === 'Valdivia' ? r0.va : 0}) : r0;
+    if (pl && r.ma + r.va <= 0) return;
     // Misma nave con cortes en la misma semana (martes a lunes): una sola fila, fecha mas cercana
     const sem = r.fcd ? semanaMartes(r.fcd).key : '';
     const k = r.cons + '||' + r.nave + '||' + sem;
@@ -5363,8 +5374,15 @@ function prioData(){
   list.sort((a, b) => (a.cons + a.fcd).localeCompare(b.cons + b.fcd));
   return list;
 }
+// Planta que se muestra en Prioridades naves (Datos y 050 se separan por planta)
+let PRIO_PL = 'Maule';
+function setPrioPl(p){ PRIO_PL = p; renderPrio(); renderPrio050(); renderPrioPlBar(); }
+function renderPrioPlBar(){
+  const b = $('prioPlBar'); if (!b) return;
+  b.innerHTML = '<span style="font-weight:700">Planta:</span> ' + ['Maule', 'Valdivia'].map(p => `<button class="subtab ${p === PRIO_PL ? 'active' : ''}" onclick="setPrioPl('${p}')">${p}</button>`).join('');
+}
 function prioView(){
-  let list = prioData();
+  let list = prioData(PRIO_PL);
   const fc = $('fPCons').value, fn = $('fPNave').value, fu = $('fPUrg').value;
   if (fc) list = list.filter(x => x.cons === fc);
   if (fn) list = list.filter(x => x.nave === fn);
@@ -5396,7 +5414,8 @@ function fmtCeldas(x){
 function fmtTxt(x){ return [x.tp > 0.0005 ? 'Pila' : '', x.tr > 0.0005 ? 'Rollo' : ''].filter(Boolean).join(' + ') || (x.to > 0.0005 ? 'Sin formato' : ''); }
 function renderPrio(){
   if (!DET){ $('tblPrio').innerHTML = '<div class="empty">Sube el detalle de cartulinas para ver las prioridades de naves.</div>'; return; }
-  const all = prioData();
+  renderPrioPlBar();
+  const all = prioData(PRIO_PL);
   fillSelect('fPCons', 'Consolidador: todos', [...new Set(all.map(x => x.cons))].sort());
   fillSelect('fPNave', 'Nave: todas', [...new Set(all.map(x => x.nave))].sort());
   const {list, ord} = prioView();
@@ -5436,8 +5455,9 @@ function renderPrio050(){
     $('tblSiames').innerHTML = '';
     return;
   }
-  const list = prio050Data();
-  if (!list.length){ $('tblPrio050').innerHTML = '<div class="empty">Sin embarques 050 con peso en planta.</div>'; }
+  renderPrioPlBar();
+  const list = prio050Data(PRIO_PL);
+  if (!list.length){ $('tblPrio050').innerHTML = `<div class="empty">Sin embarques 050 con peso en planta ${PRIO_PL}.</div>`; }
   else {
     const nSin = list.filter(x => x.stkSrc === '050').length;
     const nOtra = list.filter(x => x.stkSrc === '050n').length;
