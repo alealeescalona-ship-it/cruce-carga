@@ -3548,7 +3548,7 @@ function compData(){
     let to = 0, uo = 0;
     otros.forEach(c => { to = r3(to + r.ce[c]); uo += (r.ceu && r.ceu[c]) || 0; });
     out.push({dest: RIESGO_NOM[r.consCod] || r.consCod, destCod: r.consCod, nave: r.nave, ntr: String(r.ntr || '').replace(/^0+/, ''), fdest: r.fdest,
-      ped: r.ped, cli: r.cli, tSol: r3(r.sol || 0), tDest: r3((r.ce || {})[r.consCod] || 0), tOtro: to, uOtro: uo,
+      ped: r.ped, unidad: r.unidad || '', cli: r.cli, tSol: r3(r.sol || 0), tDest: r3((r.ce || {})[r.consCod] || 0), tOtro: to, uOtro: uo,
       otros: otros.map(c => [c, r.ce[c], (r.ceu && r.ceu[c]) || 0])});
   });
   out.sort((a, b) => a.dest.localeCompare(b.dest) || (a.fdest || '').localeCompare(b.fdest || '') || a.nave.localeCompare(b.nave) || a.ped.localeCompare(b.ped));
@@ -3575,13 +3575,13 @@ function renderComp(){
     const embs = compEmb(g.rows);
     const naves = new Set(g.rows.map(x => x.nave)).size;
     const ab = !COMP_CERR.has(g.dest);
-    h += `<tr class="grp lv2 ${ab ? '' : 'closed'}" onclick="compToggle(this.dataset.d)" data-d="${esc(g.dest)}"><td colspan="8"><span class="caret">▾</span>⚓ <b>${esc(g.dest)}</b> <span class="cnt">· ${naves} ${naves === 1 ? 'nave' : 'naves'} · ${embs.length} ${embs.length === 1 ? 'embarque' : 'embarques'}</span></td><td class="num"><b>${nf0.format(gu)}</b></td><td class="num"><b class="neg">${fmt(gt)}</b></td></tr>`;
+    h += `<tr class="grp lv2 ${ab ? '' : 'closed'}" onclick="compToggle(this.dataset.d)" data-d="${esc(g.dest)}"><td colspan="8"><span class="caret">▾</span>⚓ <b>${esc(g.dest)}</b> <span class="cnt">· ${naves} ${naves === 1 ? 'nave' : 'naves'} · ${embs.length} ${embs.length === 1 ? 'embarque' : 'embarques'}</span> <button class="btn mini" title="Copia un correo pidiendo ubicar los pedidos de este consolidador (todas sus naves)" onclick="event.stopPropagation();compCorreo(this.dataset.d, null)" data-d="${esc(g.dest)}">✉️ Correo</button></td><td class="num"><b>${nf0.format(gu)}</b></td><td class="num"><b class="neg">${fmt(gt)}</b></td></tr>`;
     let navAct = null;
     if (ab) embs.forEach(e => {
       if (e.nave + '|' + e.fdest !== navAct){
         navAct = e.nave + '|' + e.fdest;
         const ne = embs.filter(y => y.nave === e.nave && y.fdest === e.fdest), [nu, nt] = sumU(g.rows.filter(y => y.nave === e.nave && y.fdest === e.fdest));
-        h += `<tr class="grp lv3"><td colspan="2" style="padding-left:30px">🚢 <b>${esc(e.nave) || '—'}</b> <span class="cnt">· ${ne.length} ${ne.length === 1 ? 'embarque' : 'embarques'}</span></td><td class="mono">${fdate(e.fdest)}</td><td colspan="5" class="cli">total nave</td><td class="num">${nf0.format(nu)}</td><td class="num"><b>${fmt(nt)}</b></td></tr>`;
+        h += `<tr class="grp lv3"><td colspan="2" style="padding-left:30px">🚢 <b>${esc(e.nave) || '—'}</b> <span class="cnt">· ${ne.length} ${ne.length === 1 ? 'embarque' : 'embarques'}</span> <button class="btn mini" title="Copia un correo pidiendo ubicar los pedidos de esta nave" onclick="compCorreo(this.dataset.d, this.dataset.n)" data-d="${esc(g.dest)}" data-n="${esc(e.nave + '|' + e.fdest)}">✉️ Correo</button></td><td class="mono">${fdate(e.fdest)}</td><td colspan="5" class="cli">total nave</td><td class="num">${nf0.format(nu)}</td><td class="num"><b>${fmt(nt)}</b></td></tr>`;
       }
       h += `<tr class="det" style="cursor:pointer" title="Doble clic: ver pedidos con su posición" ondblclick="compModal(${COMP_EMBS.length})"><td></td><td class="mono">${esc(e.ntr) || '—'}</td><td class="mono">${fdate(e.fdest)}</td><td class="mono" style="white-space:normal">${esc(e.pedTxt)}</td><td>${esc(e.clis.join(' · '))}</td>` +
         `<td class="num">${fmt(e.tSol)}</td><td class="num">${e.tDest > 0.0005 ? fmt(e.tDest) : '—'}</td><td>${e.centros.map(c => `<span class="pill">${esc(RIESGO_NOM[c] || c)}</span>`).join(' ')}</td>` +
@@ -3638,6 +3638,32 @@ async function compExcel(){
   const wb = new ExcelJS.Workbook();
   addSheetTable(wb, 'Carga compartida 050', aoa, 98);
   saveFile('carga_compartida_' + dateToISO(new Date()) + '.xlsx', await wb.xlsx.writeBuffer());
+}
+// Correo de carga compartida: pide ubicar los pedidos cuyo stock está en un consolidador distinto al programado.
+// dest = consolidador (nombre); nk = 'nave|fecha en destino' (vacío = todas las naves del consolidador)
+function compCorreo(dest, nk){
+  let rows = (compData() || []).filter(x => x.dest === dest);
+  if (nk) rows = rows.filter(x => x.nave + '|' + x.fdest === nk);
+  if (!rows.length) return toast('Sin pedidos para este correo');
+  const ff = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
+  const th = 'border:1px solid #999;background:#1f4e79;color:#fff;padding:3px 8px;text-align:center', td = 'border:1px solid #999;padding:3px 8px', c = 'text-align:center';
+  const lin = [];
+  rows.forEach(x => x.otros.forEach(([cen, t, u]) => lin.push({nave: x.nave || 'Sin nave', dest: x.dest, ped: x.ped, tipo: x.unidad || '—', ub: RIESGO_NOM[cen] || cen, u, t})));
+  lin.sort((a, b) => a.nave.localeCompare(b.nave) || a.ped.localeCompare(b.ped) || a.ub.localeCompare(b.ub));
+  let tu = 0, tt = 0; lin.forEach(l => { tu += l.u; tt = r3(tt + l.t); });
+  const zu = v => v > 0 ? nf0.format(v) : '—';
+  let t = `<table style="border-collapse:collapse;${ff}"><tr>` + ['Nave', 'Centro destino', 'Pedido', 'Tipo de unidad', 'Stock unidad', 'Peso (t)', 'Ubicado en'].map(h => `<td style="${th}">${h}</td>`).join('') + '</tr>';
+  lin.forEach(l => { t += `<tr><td style="${td}">${esc(l.nave)}</td><td style="${td}">${esc(l.dest)}</td><td style="${td}">${esc(l.ped)}</td><td style="${td}${c}">${esc(l.tipo)}</td><td style="${td}${c}">${zu(l.u)}</td><td style="${td}${c}">${fmt(l.t)}</td><td style="${td}">${esc(l.ub)}</td></tr>`; });
+  t += `<tr style="font-weight:bold"><td style="${td}" colspan="4">Total</td><td style="${td}${c}">${zu(tu)}</td><td style="${td}${c}">${fmt(tt)}</td><td style="${td}"></td></tr></table>`;
+  const frase = 'Estimados, por favor su ayuda ubicando siguientes pedidos:';
+  const html = `<div style="${ff}"><p>${frase}</p>${t}<p>Quedo atento. Saludos.</p></div>`;
+  const plano = frase + '\n\n' + 'Nave\tCentro destino\tPedido\tTipo de unidad\tStock unidad\tPeso (t)\tUbicado en\n' +
+    lin.map(l => [l.nave, l.dest, l.ped, l.tipo, zu(l.u), fmt(l.t), l.ub].join('\t')).join('\n') + '\n\nQuedo atento. Saludos.';
+  const done = () => toast('Correo copiado (' + lin.length + ' líneas): pégalo en Outlook/Gmail');
+  try {
+    const item = new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plano], {type: 'text/plain'})});
+    navigator.clipboard.write([item]).then(done, () => fallbackCopy(html, done));
+  } catch(e){ fallbackCopy(html, done); }
 }
 const RGO_NAVES = {};
 // Correo por nave: pide a Angélica autorizar el cierre del embarque con lo que haya en planta (almacén 02 y 09) o stock pendiente
