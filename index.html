@@ -1264,7 +1264,7 @@ function ingestDetalle(aoa, fname){
     tst: col('transito a stacking'), cton: col('consolidado ton'), cun: col('consolidado un')
   };
   const riesgoRows = [];
-  const cortesTr = {}, cortesNv = {}, cortesTrNv = {};
+  const cortesTr = {}, cortesNv = {}, cortesTrNv = {}, cortesNvC = {};
   // Solo los 4 consolidadores (Maule y Valdivia son plantas, quedan fuera de esta alerta)
   const CONS_COLS = [['cSai','DYC SAI'], ['cPcv','PC VALP'], ['cCor','CORONEL'], ['cBod','BOD. NACIONAL']];
   const alertMap = {};
@@ -1337,7 +1337,7 @@ function ingestDetalle(aoa, fname){
         const trX = String(ntrP == null ? '' : ntrP).trim().replace(/\.0$/, '').replace(/^0+/, '');
         const nvX = norm(String(a[C.nave] || '')).replace(/\s+/g, ' ');
         if (trX && (!cortesTr[trX] || fcdX < cortesTr[trX])){ cortesTr[trX] = fcdX; cortesTrNv[trX] = String(a[C.nave] || '').trim(); }
-        if (nvX){ const s = cortesNv[nvX] || (cortesNv[nvX] = []); if (!s.includes(fcdX)) s.push(fcdX); }
+        if (nvX){ const s = cortesNv[nvX] || (cortesNv[nvX] = []); if (!s.includes(fcdX)) s.push(fcdX); const cX = norm(String(a[C.cons] || "")).replace(/\s+/g, " "), oc = cortesNvC[nvX] || (cortesNvC[nvX] = {}), sc = oc[cX] || (oc[cX] = []); if (!sc.includes(fcdX)) sc.push(fcdX); }
       }
     }
     // Cargas en riesgo: TODAS las posiciones maritimas con embarque real y status Pendiente (aunque no tengan stock en planta)
@@ -1393,7 +1393,7 @@ function ingestDetalle(aoa, fname){
   const saldos = Object.values(salMap);
   saldos.sort((a, b) => (a.sem + a.nave).localeCompare(b.sem + b.nave));
   DET = {file: fname, corte: m ? m[1] : dateToISO(new Date()), rows: rows, alert: alert, falta: falta, ready: ready, saldos: saldos, riesgo: riesgoRows,
-    cortes: {tr: cortesTr, nv: cortesNv, trNv: cortesTrNv}};
+    cortes: {tr: cortesTr, nv: cortesNv, trNv: cortesTrNv, nvc: cortesNvC}};
   // Diagnóstico para el mensaje de subida: columnas clave que no se encontraron y cuántas filas se leyeron
   const CLAVES = {cat: 'Categoria Tipo Traslado', et: 'Embarque Teorico', st: 'Status SM', pos: 'Posicion', cli: 'Nombre Solicitante', paisd: 'Nombre Pais Destinatario',
     ma: 'Maule', va: 'Valdivia', cons: 'Consolidador', fcd: 'Fecha Corte Documental', fzp: 'Fecha Zarpe Plan', ntr: 'N Transporte', ent2: 'Entrega', ncont: 'N Contenedores'};
@@ -2000,7 +2000,7 @@ function stkMax050(fISO){
 // DET.cortes cubre TODAS las filas maritimas con embarque real (cualquier status y con o sin stock en planta);
 // con un detalle guardado por una version anterior se usa gPend como respaldo.
 function detPrioIdx(){
-  if (DET && DET.cortes) return {porTr: DET.cortes.tr, porNave: DET.cortes.nv, trNv: DET.cortes.trNv || null};
+  if (DET && DET.cortes) return {porTr: DET.cortes.tr, porNave: DET.cortes.nv, trNv: DET.cortes.trNv || null, nvc: DET.cortes.nvc || null};
   const porTr = {}, porNave = {};
   gPend().forEach(r => {
     if (!r.fcd) return;
@@ -2039,7 +2039,15 @@ function p050Info(r, idx){
       else { fcd = idx.porTr[tr]; src = 'tr'; }
     }
     else if (r.fdest){
-      const fcds = idx.porNave[norm(r.nave).replace(/\s+/g, ' ')];
+      const nvK = norm(r.nave).replace(/\s+/g, ' ');
+      let fcds = idx.porNave[nvK];
+      // misma nave pero otro consolidador en Datos (p. ej. Puerto Coronel 1826 vs D&C Valparaíso 1893) = otro corte:
+      // solo se toman los cortes del consolidador de la fila del 050 (si Datos trae el detalle por consolidador)
+      const cNom = CONS050_DATOS[r.consCod];
+      if (cNom && idx.nvc && idx.nvc[nvK]){
+        const cN = norm(cNom).replace(/\s+/g, ' ');
+        fcds = idx.nvc[nvK][cN] || [];
+      }
       if (fcds && fcds.length){
         const obj = isoToDate(r.fdest).getTime() + P050_DESFASE * 86400000;
         let best = null, bd = Infinity;
