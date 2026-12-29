@@ -132,7 +132,13 @@ h1.hola b{font-weight:700}
 section > .summary, #sec_sim .summary, #sec_plan .summary{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:var(--panel);box-shadow:var(--shadow)}
 /* ===== Tablas ===== */
 .tblbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);margin-bottom:14px}
-.tblbox > div{overflow-x:auto}
+.tblbox > div{overflow:auto;max-height:76vh}
+details.como{margin:0 0 10px;font-size:12px;color:var(--muted)}
+details.como>summary{cursor:pointer;font-weight:600;color:var(--brand,#0a7)}
+details.como>p{margin:6px 0 0}
+.spg{display:none}.spg.on{display:block}
+.faltachip{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;background:#fdecea;color:#b42318;font-weight:600;font-size:12px}
+#warnGuardado{display:none;position:sticky;top:0;z-index:50;background:#b42318;color:#fff;padding:9px 14px;border-radius:8px;margin-bottom:10px;font-weight:600}
 table{border-collapse:collapse;width:100%;min-width:760px}
 th{position:sticky;top:0;background:var(--panel);z-index:1;text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:9px 11px;border-bottom:2px solid var(--line);white-space:nowrap;font-weight:600}
 td{padding:7px 11px;border-bottom:1px solid #eef2f6;vertical-align:top;font-size:13px}
@@ -251,6 +257,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
   <header class="top greet">
     <div class="brandbox">
       <h1 class="hola">Hola <b id="uName">👋</b></h1>
+      <div id="tabTitle" style="font-size:19px;font-weight:700;margin-top:2px"></div>
       <span class="sub" id="subline">Sube tus archivos para armar el cruce automático.</span>
     </div>
     <div class="toolbar">
@@ -262,6 +269,7 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     </div>
   </header>
 
+  <div id="warnGuardado"></div>
   <div class="upzone" id="upzone">
     <h2>Sube tus archivos Excel del día (puedes soltar varios a la vez)</h2>
     <p>1) <b>Detalle cartulinas</b> (hoja "Datos") · 2) <b>SAP 078</b> (despachos) · 3) <b>Programa Transporte</b> (OT-GDE) · 4) <b>073</b> (stock) · 5) <b>Saldo W</b> (cierres + base) · 6) <b>050</b> (embarques) · 7) <b>0782</b> (despachado días anteriores — la hoja o el archivo debe llamarse "0782")</p>
@@ -280,6 +288,8 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB RESUMEN ============ -->
   <section id="sec_resumen" style="display:none">
+    <div class="seclbl">Resumen marítimo con 073 + 050 (no depende de la hoja Datos)</div>
+    <div id="res7350"></div>
     <div class="seclbl">Estado de la operación — embarques por Stk Máximo</div>
     <div class="kpis" id="resEstado"></div>
     <div id="resDist"></div>
@@ -379,6 +389,8 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB PRIORIDADES ============ -->
   <section id="sec_prio" style="display:none">
+    <div class="ctrl"><div class="subtabs" id="spTabs_prio"></div></div>
+    <div class="spg" data-sp="prio" data-t="Prioridades (Datos)">
     <p class="note">Carga <b>gestionada</b> (marítimo · embarque real · status SM Pendiente) con stock en planta. <b>Stk Máximo</b> = fecha corte documental − 2 días; si cae sábado o domingo se adelanta a viernes. <b style="color:#b91c1c">VENCIDA ⛔</b> = Stk Máximo ya pasado · <b style="color:#c2410c">URGENTE ⚠️</b> = entre hoy y 3 días · <b style="color:#a16207">PRÓXIMA 🕒</b> = 4 a 5 días · <b style="color:#00875a">NORMAL ✅</b> = más de 5 días. <b>Doble clic en una nave</b> = ventana con transporte, cliente, pedido e ítem pendientes.</p>
     <div class="ctrl"><div class="filters">
       <select id="fPCons" onchange="renderPrio()"></select>
@@ -400,9 +412,13 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <button class="btn spacer" onclick="copyPrio()">📋 Copiar para enviar a plantas</button>
     </div></div>
     <div class="tblbox"><div id="tblPrio"></div></div>
+    </div>
+    <div class="spg" data-sp="prio" data-t="Prioridades 050">
     <div class="secttl">📌 Prioridades embarques (archivo 050)</div>
     <p class="note">Del archivo 050: consolidador (Centro Destino) → nave; <b>clic en un consolidador</b> lo achica o lo abre. El <b>corte documental se toma de la hoja Datos</b>: primero por el mismo <b>n° de transporte</b> (col. A del 050) y si no, por la <b>misma nave</b> con el corte más cercano al esperado (hasta 12 días). <b>Si en Datos ese transporte va en otra nave, manda el 050</b> (<span class="pill warn">050 · otra nave en Datos</span>), igual que cuando no calza con Datos (<span class="pill warn">050</span>): corte documental = <b>fecha en destino + 2 días</b>. <b>Stk Máximo = corte documental − 1 día</b> (fin de semana → viernes). Pesos en planta topados al Peso Solicitud. <b>Doble clic en una nave</b> = ventana con cliente, pedido e ítem pendientes.</p>
     <div class="tblbox"><div id="tblPrio050"></div></div>
+    </div>
+    <div class="spg" data-sp="prio" data-t="Carga pendiente 050">
     <div class="secttl">📋 Carga pendiente por embarque (050)</div>
     <p class="note">Por transporte del 050: <b>pendiente = solicitado − (en tránsito + 1801-002 + 1802-002 + 1821 + 1826 + 1890 + 1893)</b>, en unidades y en toneladas (no se descuentan P09 ni otros centros). Ordenado por consolidador → <b>fecha de corte documental</b> → nave (con total por nave). Corte = Datos (por transporte o nave) o, si no calza, fecha en destino + 2 (marca "050"); Stk Máximo = corte − 1 día, igual que en prioridades 050. <b>Los embarques con corte ya pasado no se muestran.</b> <b>Clic en un consolidador</b> lo achica · <b>doble clic en un transporte</b> = de dónde se descuenta y sus pedidos.</p>
     <div class="ctrl"><div class="filters">
@@ -413,8 +429,11 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
       <span class="prog" id="pend050Res" style="margin-left:auto;font-size:12px"></span>
     </div></div>
     <div class="tblbox"><div id="tblPend050"></div></div>
+    </div>
+    <div class="spg" data-sp="prio" data-t="Pallets siames">
     <div class="secttl">🚨 Pallets siames con stock en planta</div>
     <div class="tblbox"><div id="tblSiames"></div></div>
+    </div>
   </section>
 
   <!-- ============ TAB CARGAS EN RIESGO ============ -->
@@ -440,19 +459,28 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
 
   <!-- ============ TAB STOCK 073 ============ -->
   <section id="sec_stock" style="display:none">
+    <div class="ctrl"><div class="subtabs" id="spTabs_stock"></div></div>
+    <div class="spg" data-sp="stock" data-t="Stock por centro">
     <p class="note" id="stockNote"></p>
     <div class="ctrl"><div class="subtabs" id="stkCentros"></div></div>
     <div class="kpis" id="stkKpis"></div>
     <div class="secttl">Stock W en <span id="stkCentroNom"></span></div>
     <div class="tblbox"><div id="tblStock"></div></div>
+    </div>
+    <div class="spg" data-sp="stock" data-t="Destinos">
     <div class="secttl">📊 Destinos con mayor carga Por Gestionar y Sin Entrega</div>
     <div class="tblbox" style="padding:14px"><div id="chartDest"></div></div>
+    </div>
+    <div class="spg" data-sp="stock" data-t="Antigüedad">
     <div class="secttl">📅 Antigüedad del stock por pedido (año → mes)</div>
     <p class="note">Mes y año tomados del número de pedido (OE0 + mes + año). Haz clic en un año para desplegar sus meses. Incluye la regla: embarque con Fecha Staking anterior al mes en curso cuenta como Sin Entrega.</p>
     <div class="tblbox"><div id="tblAging"></div></div>
+    </div>
+    <div class="spg" data-sp="stock" data-t="Detalle por categoría">
     <div class="secttl">Detalle por categoría</div>
     <div class="subtabs"><select id="stkCat" onchange="renderStockDet()" class="btn"></select></div>
     <div class="tblbox"><div id="tblStockDet"></div></div>
+    </div>
   </section>
 
   <!-- ============ TAB CIERRES DE NAVE ============ -->
@@ -1048,7 +1076,18 @@ function fdate(s){ if(!s || s.length < 10) return '—'; return s.slice(8,10) + 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function norm(s){ return String(s == null ? '' : s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
 function lsGet(k, dflt){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; } catch(e){ return dflt; } }
-function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function lsSet(k, v){
+  try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+  catch(e){
+    // el navegador no pudo guardar (sin espacio, modo privado o bloqueado): se avisa en rojo en vez de perder datos en silencio
+    const w = document.getElementById('warnGuardado');
+    if (w){
+      w.style.display = 'block';
+      w.innerHTML = '⚠️ Este navegador NO pudo guardar «' + k + '» (' + (e && e.name === 'QuotaExceededError' ? 'sin espacio' : 'bloqueado o modo privado') + '). Lo que subas se pierde al cerrar la página: usa «💾 Respaldar datos del panel» o libera espacio (Borrar historial 0782 / 073).';
+    }
+    return false;
+  }
+}
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500); }
 function serialToISO(n){ const d = new Date(Math.round((n - 25569) * 86400000)); return d.toISOString().slice(0,10); }
 function dstr(v){
@@ -1093,7 +1132,8 @@ function saveChecks(){ lsSet('cruceChecks', CHECKS); }
 function savePlan(){ lsSet('crucePlan3', PLAN); }
 
 // ================== carga de archivos ==================
-function openUpload(){ $('upzone').style.display = ''; $('upzone').scrollIntoView({behavior:'smooth'}); }
+let UP_ABIERTO = false;   // el cuadro de subida se cierra solo al cargar; solo vuelve a abrirse con "Subir"
+function openUpload(){ UP_ABIERTO = true; $('upzone').style.display = ''; $('upzone').scrollIntoView({behavior:'smooth'}); }
 const zone = $('upzone');
 zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
 zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
@@ -1107,12 +1147,22 @@ async function handleFiles(files){
   for (const f of files){
     try {
       const ab = await f.arrayBuffer();
-      const wb = XLSX.read(ab, {type:'array'});
+      // dense:true = hojas como matriz (no un objeto con una clave por celda): permite hojas enormes como la 0782 (240 mil filas)
+      let wb;
+      try { wb = XLSX.read(ab, {type:'array', dense:true}); }
+      catch(e1){
+        try { wb = XLSX.read(ab, {type:'array'}); }
+        catch(e2){ throw new Error('el archivo no se pudo abrir (' + (e1.message || e1) + '). Si es muy grande, sube la pestaña 0782 en un archivo aparte'); }
+      }
       const encontrados = [];
       let cieAoa = null, cieHdr = -1, baseAoa = null;
       for (const name of wb.SheetNames){
         const ws = wb.Sheets[name];
-        const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
+        // una pestaña que no se puede leer se avisa con su nombre (no se ignora en silencio)
+        if (!ws){ msgs.push(`❌ ${f.name}: la pestaña "${name}" NO se pudo leer (probablemente es demasiado grande): súbela en un archivo aparte`); continue; }
+        let aoa;
+        try { aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null}); }
+        catch(e3){ msgs.push(`❌ ${f.name}: la pestaña "${name}" NO se pudo leer (${e3.message || e3})`); continue; }
         if (!aoa.length || !aoa[0]) continue;
         const heads = aoa[0].map(norm);
         const es0782 = /0782/.test(String(name)) || (/0782/.test(f.name) && heads.includes('cantidad'));
@@ -1125,7 +1175,8 @@ async function handleFiles(files){
           }
           const n82 = ingest0782(hi0 > 0 ? aoa.slice(hi0) : aoa, f.name);
           encontrados.push(n82.n > 0
-            ? `0782: ${n82.n} despachos al historial (${Object.keys(n82.porCons).sort().map(c => c + ' ' + n82.porCons[c]).join(' · ')})`
+            ? `0782: ${n82.n} despachos de ${n82.dias} ${n82.dias === 1 ? 'día' : 'días'} al historial (${Object.keys(n82.porCons).sort().map(c => c + ' ' + n82.porCons[c]).join(' · ')})` +
+              (n82.sinTr ? ' ⚠️ no encontré la columna "Transporte Salida": las UT no se pueden contar' : '')
             : '0782 reconocido pero con 0 despachos útiles (revisa Fe.contab., Ce. 1801/1802, Cantidad y el Centro destino)');
         } else if ((() => { const hD = aoa[0].map(normD); return hD.includes('pedido sap') && hD.includes('nave') && hD.includes('consolidador'); })()){
           ingestDetalle(aoa, f.name);
@@ -1159,6 +1210,8 @@ async function handleFiles(files){
   $('upstatus').innerHTML = msgs.map(esc).join('<br>');
   hist0782Resolve();
   persistData();
+  // si todo salió bien el cuadro se cierra; si hubo ❌ o ⚠️ se queda abierto para que se vea el mensaje
+  UP_ABIERTO = msgs.some(m => /❌|⚠️/.test(m));
   refreshAll();
   toast(msgs.join(' · '));
 }
@@ -1342,9 +1395,12 @@ function semanaMartes(iso){
   return {key: dateToISO(d), num, lbl: 'Sem ' + num + ' · ' + fdate(dateToISO(d)) + ' al ' + fdate(dateToISO(fin))};
 }
 
+// CMv (clase de movimiento): solo 641 y 601 son despacho; 642 y 602 los anulan (restan); cualquier otro no cuenta
+function signoCMv(v){ const c = String(v == null ? '' : v).trim().replace(/\.0$/, ''); return c === '641' || c === '601' ? 1 : (c === '642' || c === '602' ? -1 : 0); }
 function ingest078(aoa, fname, nuevo){
   const heads = aoa[0].map(norm);
   let cant = -1, fec = -1, ce = -1; const centros = [];
+  const cmvI = heads.indexOf('cmv');
   heads.forEach((h, i) => {
     if (h === 'cantidad' && cant < 0) cant = i;
     if (h === 'centro') centros.push(i);
@@ -1357,7 +1413,9 @@ function ingest078(aoa, fname, nuevo){
   SAP.files.push(fname);
   for (let r = 1; r < aoa.length; r++){
     const a = aoa[r]; if (!a) continue;
-    const q = numv(a[cant]);
+    const sg = cmvI < 0 ? 1 : signoCMv(a[cmvI]);
+    if (!sg) continue;
+    const q = sg * Math.abs(numv(a[cant]));
     let k = String(a[c2] == null ? '' : a[c2]).trim().replace(/\.0$/, '');
     if (k === '') k = '(sin centro)';
     // Planta emisora: columna 'Ce.' (1801 = Maule, 1802 = Valdivia); si no viene, por el texto del primer 'Centro'
@@ -1380,14 +1438,25 @@ function ingest078(aoa, fname, nuevo){
   }
   // detalle por planta / destino / pedido / formato (misma logica que la 0782) para el cuadro de UT por formato
   if (!SAP.despPl) SAP.despPl = {};
-  delete SAP.desp;
+  if (!SAP.trPl) SAP.trPl = {};
+  delete SAP.desp; delete SAP.tps;
   parseDespachos(aoa).forEach(r => {
     const pp = SAP.despPl[r.pl] || (SAP.despPl[r.pl] = {});
     const c = pp[r.cons] || (pp[r.cons] = {});
     const v = c[r.ped] || (c[r.ped] = [0, 0, 0]);
     const i = r.fm === 'P' ? 0 : (r.fm === 'R' ? 1 : 2);
     v[i] = r3(v[i] + r.t);
+    anotaTr(SAP.trPl, r);
   });
+}
+// UT = transportes de salida DISTINTOS: guarda, por planta/destino/pedido y formato, los ids de transporte (día|planta|transporte)
+function anotaTr(dest, r){
+  if (!r.u) return;
+  const pc = dest[r.pl] || (dest[r.pl] = {});
+  const cc = pc[r.cons] || (pc[r.cons] = {});
+  const o = cc[r.ped] || (cc[r.ped] = {p: [], r: [], o: []});
+  const a = o[r.fm === 'P' ? 'p' : (r.fm === 'R' ? 'r' : 'o')];
+  if (!a.includes(r.u)) a.push(r.u);
 }
 
 function destKeyTrans(cod, nombre){
@@ -1857,21 +1926,50 @@ function ingest050(aoa, fname){
 }
 // Stk max del 050: Fecha en Destino + 3 dias; si cae sabado/domingo se deja el viernes
 // Stk Máximo de las prioridades 050: corte documental − 1 día; si cae sábado/domingo se deja el viernes
+// ---- Feriados de Chile (lista editable, se guarda en este navegador). Verifícala cada año: algunos se mueven por decreto.
+const FERIADOS_BASE = [
+  '2026-01-01','2026-04-03','2026-04-04','2026-05-01','2026-05-21','2026-06-21','2026-06-29','2026-07-16','2026-08-15','2026-09-18','2026-09-19','2026-10-12','2026-10-31','2026-11-01','2026-12-08','2026-12-25',
+  // 2027: lista de La Tercera (17 feriados, dic-2026); confírmala si sale algún decreto nuevo
+  '2027-01-01','2027-03-26','2027-03-27','2027-05-01','2027-05-21','2027-06-21','2027-06-28','2027-07-16','2027-08-15','2027-09-17','2027-09-18','2027-09-19','2027-10-11','2027-10-31','2027-11-01','2027-12-08','2027-12-25'];
+let FERIADOS = (() => { const v = lsGet('cruceFeriados', null); return Array.isArray(v) ? v : FERIADOS_BASE.slice(); })();
+// días que la planta HABILITA aunque sean sábado, domingo o feriado (se cuentan como hábiles)
+let HABILITADOS = (() => { const v = lsGet('cruceHabilitados', null); return Array.isArray(v) ? v : []; })();
+function esFeriado(iso){ return FERIADOS.includes(iso) && !HABILITADOS.includes(iso); }
+// día hábil = lunes a viernes que no sea feriado, o un día habilitado por la planta
+function esHabilD(d){ const iso = dateToISO(d); if (HABILITADOS.includes(iso)) return true; const w = d.getDay(); return w !== 0 && w !== 6 && !FERIADOS.includes(iso); }
+// retrocede hasta el día hábil anterior (si el día ya es hábil, queda igual)
+function habilAnterior(d){ let n = 0; while (!esHabilD(d) && n++ < 15) d.setDate(d.getDate() - 1); return d; }
+function editarFeriados(){
+  openModal('📅 Feriados de Chile (el Stk Máximo nunca cae en sábado, domingo ni feriado)',
+    `<p class="note">Una fecha por línea, formato <b>aaaa-mm-dd</b>. Los sábados y domingos ya se excluyen solos. <b>Revisa esta lista cada año</b> (la tienes que confirmar tú: el calendario oficial puede cambiar por decreto).</p>
+     <div style="display:flex;gap:12px;flex-wrap:wrap">
+       <div style="flex:1;min-width:230px"><b>Feriados</b> (agrega o quita líneas)<textarea id="ferTxt" style="width:100%;height:240px;font-family:monospace">${esc(FERIADOS.slice().sort().join('\n'))}</textarea></div>
+       <div style="flex:1;min-width:230px"><b>Días habilitados por la planta</b> (sábado, domingo o feriado que SÍ se trabaja: cuentan como hábiles)<textarea id="habTxt" style="width:100%;height:240px;font-family:monospace">${esc(HABILITADOS.slice().sort().join('\n'))}</textarea></div>
+     </div>
+     <p><button class="btn" onclick="guardarFeriados()">Guardar</button> <button class="btn" onclick="if(confirm('¿Volver a la lista original de feriados (y quitar los días habilitados)?')){ FERIADOS = FERIADOS_BASE.slice(); HABILITADOS = []; lsSet('cruceFeriados', FERIADOS); lsSet('cruceHabilitados', HABILITADOS); closeModal(); refreshAll(); }">Restaurar lista original</button></p>`);
+}
+function guardarFeriados(){
+  const leer = id => $(id).value.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+  const l = leer('ferTxt'), h = leer('habTxt');
+  const mal = l.concat(h).filter(s => !/^\d{4}-\d{2}-\d{2}$/.test(s));
+  if (mal.length){ alert('Fechas con formato incorrecto (usa aaaa-mm-dd): ' + mal.slice(0, 5).join(', ')); return; }
+  FERIADOS = [...new Set(l)].sort();
+  HABILITADOS = [...new Set(h)].sort();
+  lsSet('cruceFeriados', FERIADOS);
+  lsSet('cruceHabilitados', HABILITADOS);
+  closeModal(); refreshAll(); toast('Feriados guardados: ' + FERIADOS.length);
+}
 function stkCorte1(cISO){
   if (!cISO || cISO.length < 10) return '';
   const d = isoToDate(cISO);
   d.setDate(d.getDate() - 1);
-  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
-  else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
-  return dateToISO(d);
+  return dateToISO(habilAnterior(d));
 }
 function stkMax050(fISO){
   if (!fISO || fISO.length < 10) return '';
   const d = isoToDate(fISO);
   d.setDate(d.getDate() + 3);
-  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
-  else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
-  return dateToISO(d);
+  return dateToISO(habilAnterior(d));
 }
 // Indice de cortes documentales de la hoja Datos por n° de transporte y por nave.
 // DET.cortes cubre TODAS las filas maritimas con embarque real (cualquier status y con o sin stock en planta);
@@ -2169,9 +2267,7 @@ function stkMax(fcdISO){
   if (!fcdISO || fcdISO.length < 10) return '';
   const d = isoToDate(fcdISO);
   d.setDate(d.getDate() - 2);
-  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
-  else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
-  return dateToISO(d);
+  return dateToISO(habilAnterior(d));
 }
 // Urgencia por fecha STK MAXIMO: vencida (<hoy), urgente (hoy a hoy+3), proxima (hoy+4/5)
 function urgency(iso){
@@ -2327,6 +2423,13 @@ function refreshChips(){
   $('subline').textContent = DET
     ? 'Aquí tienes el estado actual de tu operación logística.'
     : 'Sube tus archivos para armar el cruce automático.';
+  // archivos que faltan (para que se note qué no se cargó)
+  const falta = [[DET, 'Detalle'], [SAP, '078'], [TRANS, 'Transporte'], [STK, '073'], [E050, '050'], [CIE, 'Saldo W'], [Object.keys(HIST0782.dias).length, '0782']].filter(x => !x[0]).map(x => x[1]);
+  let fc = $('faltaChip');
+  if (!fc){ fc = document.createElement('span'); fc.id = 'faltaChip'; fc.className = 'faltachip'; fc.style.cursor = 'pointer'; fc.onclick = openUpload; $('subline').after(fc); }
+  fc.style.display = falta.length && falta.length < 7 ? '' : 'none';
+  fc.textContent = 'Faltan: ' + falta.join(', ');
+  fc.title = 'Clic para subir los archivos que faltan';
   // chip de estado de la operacion + campana de vencidas
   const op = $('opChip');
   if (DET){
@@ -2349,7 +2452,7 @@ function refreshChips(){
 function refreshAll(){
   refreshChips();
   const has = !!(DET || SAP || TRANS || STK || CIE || E050 || Object.keys(HIST0782.dias).length);
-  $('upzone').style.display = (DET && SAP && TRANS) ? 'none' : '';
+  $('upzone').style.display = (has && !UP_ABIERTO) ? 'none' : '';
   $('mainTabs').style.display = has ? '' : 'none';
   if (DET) kpis();
   setMain(MAIN);
@@ -2518,7 +2621,7 @@ function parseDespachos(aoa){
   const ix = {};
   heads.forEach((h, i) => { if (!(h in ix)) ix[h] = i; });
   const col = (n, fb) => ix[n] !== undefined ? ix[n] : fb;
-  const C = {fe: col('fe.contab.', 1), ce: col('ce.', 3), ped: col('ped.clte.', 12), cant: col('cantidad', 14), sol: col('solicitante', 30), guia: col('guia despacho salida', 33),
+  const C = {tr: ix['transporte salida'], cmv: ix['cmv'], fe: col('fe.contab.', 1), ce: col('ce.', 3), ped: col('ped.clte.', 12), cant: col('cantidad', 14), sol: col('solicitante', 30), guia: col('guia despacho salida', 33),
     tu: col('tipo unidad', 22), mat: col('material', 4), aRes: col('ancho resma', 17), aBob: col('ancho bobina', 19)};
   // formato de la unidad: Tipo Unidad S = pila (resma) / R = rollo (bobina); respaldo por medidas o codigo de material (CAP.. / CAR..)
   const fmtDe = a => {
@@ -2550,8 +2653,10 @@ function parseDespachos(aoa){
   const rows = [];
   for (let r = 1; r < aoa.length; r++){
     const a = aoa[r]; if (!a) continue;
-    const cant = numv(a[C.cant]);
-    if (cant <= 0) continue;
+    // solo CMv 641/601 suman; 642/602 restan (anulan); otros CMv no cuentan. Sin columna CMv se asume despacho (+)
+    const sg = C.cmv === undefined ? 1 : signoCMv(a[C.cmv]);
+    const cant = sg * Math.abs(numv(a[C.cant]));
+    if (!sg || !cant) continue;
     const ce = String(a[C.ce] || '').trim();
     if (ce !== '1801' && ce !== '1802') continue;
     const c2 = String(a[c2i] == null ? '' : a[c2i]).trim().replace(/\.0$/, '');
@@ -2562,16 +2667,25 @@ function parseDespachos(aoa){
     if (!cons) continue;
     const f = dstr(a[C.fe]);
     if (!f) continue;
-    rows.push({f, pl: ce === '1801' ? 'Maule' : 'Valdivia', cons, ped: String(a[C.ped] || '').trim().toUpperCase(), t: r3(cant), fm: fmtDe(a)});
+    rows.push({tr: C.tr === undefined ? '' : String(a[C.tr] == null ? '' : a[C.tr]).trim().replace(/\.0$/, ''), f, pl: ce === '1801' ? 'Maule' : 'Valdivia', cons, ped: String(a[C.ped] || '').trim().toUpperCase(), t: r3(cant), fm: fmtDe(a)});
   }
+  // UT: transporte de salida (distinto) por día y planta cuyas toneladas netas (641/601 menos 642/602) son > 0
+  const net = {};
+  rows.forEach(r => { if (r.tr && r.tr !== '0'){ const k = r.f + '|' + r.pl + '|' + r.tr; net[k] = (net[k] || 0) + r.t; } });
+  rows.forEach(r => { const k = r.f + '|' + r.pl + '|' + r.tr; r.u = r.tr && r.tr !== '0' && net[k] > 0.0005 ? k : ''; });
   return rows;
 }
 function ingest0782(aoa, fname){
   const rows = parseDespachos(aoa);
   // HISTORIAL por dias: los dias que trae el archivo REEMPLAZAN su dia en el historial; el resto se conserva
   // items[cons][ped] = ton (ambas plantas); pp[planta][cons][ped] = [ton pila, ton rollo, ton sin formato]
-  const porDia = {}, porDiaP = {};
+  const porDia = {}, porDiaP = {}, porDiaT = {}, porDiaTr = {}, porDiaTon = {};
   rows.forEach(r => {
+    anotaTr(porDiaT[r.f] || (porDiaT[r.f] = {}), r);
+    // toneladas netas por planta del día y números de transporte (UT) que cuentan ese día
+    const tn = porDiaTon[r.f] || (porDiaTon[r.f] = {});
+    tn[r.pl] = r3((tn[r.pl] || 0) + r.t);
+    if (r.u){ const l = (porDiaTr[r.f] || (porDiaTr[r.f] = {}))[r.pl] || (porDiaTr[r.f][r.pl] = []); if (!l.includes(r.tr)) l.push(r.tr); }
     const dd = porDia[r.f] || (porDia[r.f] = {});
     const m = dd[r.cons] || (dd[r.cons] = {});
     m[r.ped] = r3((m[r.ped] || 0) + r.t);
@@ -2583,14 +2697,16 @@ function ingest0782(aoa, fname){
     v[i] = r3(v[i] + r.t);
   });
   Object.keys(porDia).forEach(f => {
-    HIST0782.dias[f] = {items: porDia[f], pp: porDiaP[f] || {}, res: (HIST0782.dias[f] && HIST0782.dias[f].res) || {}};
+    // el día subido REEMPLAZA solo ese día; los demás días del historial no se tocan
+    HIST0782.dias[f] = {items: porDia[f], pp: porDiaP[f] || {}, tp: porDiaT[f] || {}, tr: porDiaTr[f] || {}, ton: porDiaTon[f] || {},
+      res: (HIST0782.dias[f] && HIST0782.dias[f].res) || {}};
   });
   HIST0782.file = fname;
   lsSet('cruceHist0782', HIST0782);
   hist0782Resolve();
   const porCons = {};
   rows.forEach(r => porCons[r.cons] = (porCons[r.cons] || 0) + 1);
-  return {n: rows.length, porCons};
+  return {n: rows.length, porCons, sinTr: rows.length > 0 && !rows.some(r => r.tr), dias: Object.keys(porDia).length};
 }
 // Congela el cruce pedido -> nave/corte con los pendientes de Datos (solo completa lo no resuelto)
 function hist0782Resolve(){
@@ -2652,8 +2768,31 @@ function dia0782(d, pl){
   });
   return out;
 }
+// Transportes (UT) de un día para una planta ('Ambas' = las dos): {cons: {ped: {p:[ids], r:[ids], o:[ids]}}}; null si el día es antiguo (sin transportes)
+function trDia(d, pl){
+  if (!d.tp) return null;
+  const out = {};
+  (pl === 'Ambas' ? PLANTAS : [pl]).forEach(p => {
+    const src = d.tp[p] || {};
+    Object.keys(src).forEach(cons => Object.keys(src[cons]).forEach(ped => {
+      const w = ((out[cons] = out[cons] || {})[ped] = out[cons][ped] || {p: [], r: [], o: []});
+      ['p', 'r', 'o'].forEach(k => (src[cons][ped][k] || []).forEach(id => { if (!w[k].includes(id)) w[k].push(id); }));
+    }));
+  });
+  return out;
+}
+// UT de un conjunto de nodos (nave/destino/día…): transportes de salida distintos; k = 'p' pila / 'r' rollo / 'o' sin formato / vacío = todos.
+// Los días antiguos (sin transportes guardados) aportan ton ÷ t/UT como estimación.
+function utDe(nodes, k){
+  const s = new Set(); let l = 0;
+  nodes.forEach(n => {
+    if (!n.U) return;
+    (k ? [k] : ['p', 'r', 'o']).forEach(j => { n.U[j].forEach(id => s.add(id)); l += n.L ? n.L[j] : 0; });
+  });
+  return l > 0.0005 ? r3(s.size + l) : s.size;
+}
 // Agrupa los despachos de un dia por destino -> nave/corte (cruce congelado en d.res)
-function agrupa0782(acc, items, res){
+function agrupa0782(acc, items, res, trs){
   Object.keys(items).forEach(cons => {
     const c = acc[cons] || (acc[cons] = {});
     Object.keys(items[cons]).forEach(ped => {
@@ -2667,6 +2806,9 @@ function agrupa0782(acc, items, res){
       const n = c[nk] || (c[nk] = {nave, fcd, t: 0, p: 0, r: 0, o: 0, peds: []});
       n.p = r3(n.p + v[0]); n.r = r3(n.r + v[1]); n.o = r3(n.o + v[2]); n.t = r3(n.p + n.r + n.o);
       if (!n.peds.includes(ped)) n.peds.push(ped);
+      if (!n.U){ n.U = {p: new Set(), r: new Set(), o: new Set()}; n.L = {p: 0, r: 0, o: 0}; }
+      if (trs){ const tv = trs[cons] && trs[cons][ped]; if (tv) ['p', 'r', 'o'].forEach(j => (tv[j] || []).forEach(id => n.U[j].add(id))); }
+      else { n.L.p += v[0] / CFG.tDesp; n.L.r += v[1] / CFG.tDesp; n.L.o += v[2] / CFG.tDesp; }
     });
   });
   return acc;
@@ -2680,7 +2822,7 @@ function data0782(pl){
     const d = HIST0782.dias[f];
     const items = dia0782(d, pl || 'Ambas');
     if (!items) return;
-    const out = agrupa0782({}, items, d.res);
+    const out = agrupa0782({}, items, d.res, trDia(d, pl || 'Ambas'));
     if (Object.keys(out).length) dias[f] = out;
   });
   return dias;
@@ -2714,7 +2856,7 @@ function render0782(){
   const fechas = Object.keys(dias).sort().reverse();
   const sinCruce = Object.values(HIST0782.dias).some(d => Object.values(d.items || {}).some(m => Object.keys(m).some(p => (d.res || {})[p] === undefined)));
   const sinPl = DESP_PL !== 'Ambas' ? dias0782SinPlanta() : 0;
-  nEl.innerHTML = `Planta <b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · historial: <b>${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}</b> con despachos (última carga: ${esc(HIST0782.file || '—')}) · al resubir un día se reemplaza ese día · UT = ton ÷ ${CFG.tDesp} · el cruce nave/corte queda congelado al momento de la carga` +
+  nEl.innerHTML = `Planta <b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · historial: <b>${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}</b> con despachos (última carga: ${esc(HIST0782.file || '—')}) · al resubir un día se reemplaza ese día · UT = transportes de salida distintos (toneladas netas &gt; 0) · el cruce nave/corte queda congelado al momento de la carga` +
     (sinCruce ? ' · <b>hay despachos sin cruzar: sube el detalle del día</b>' : '') +
     (sinPl ? ` · <b>${sinPl} ${sinPl === 1 ? 'día cargado' : 'días cargados'} antes de separar por planta: resube el 0782 de ${sinPl === 1 ? 'ese día' : 'esos días'}</b> (en "Ambas" sí aparecen)` : '') +
     ` <button class="btn mini" onclick="borrar0782()" title="Elimina todo el historial 0782 de este navegador">🗑 Borrar historial</button>`;
@@ -2753,13 +2895,13 @@ function render0782(){
     mo.fechas.forEach(f => { const s = subDia(f); mT = r3(mT + s.dT); mP += s.dP; });
     tT = r3(tT + mT); tP += mP;
     const mAb = !M0782_CERR.has(mo.k);
-    h += `<tr class="grp ${mAb ? '' : 'closed'}" onclick="t0782MesToggle('${mo.k}')"><td colspan="3"><span class="caret">▾</span>🗓 <b>${(MES_NOM[+mo.k.slice(5, 7)] || mo.k)} ${mo.k.slice(0, 4)}</b> <span class="cnt">· ${mo.fechas.length} ${mo.fechas.length === 1 ? 'día' : 'días'} · ${mP} pedidos</span></td><td class="num"><b>${fmtU(mT / CFG.tDesp)}</b></td><td class="num"><b>${fmt(mT)}</b></td></tr>`;
+    h += `<tr class="grp ${mAb ? '' : 'closed'}" onclick="t0782MesToggle('${mo.k}')"><td colspan="3"><span class="caret">▾</span>🗓 <b>${(MES_NOM[+mo.k.slice(5, 7)] || mo.k)} ${mo.k.slice(0, 4)}</b> <span class="cnt">· ${mo.fechas.length} ${mo.fechas.length === 1 ? 'día' : 'días'} · ${mP} pedidos</span></td><td class="num"><b>${fmtUT(utDe(mo.fechas.flatMap(f => nodosDe(dias[f]))))}</b></td><td class="num"><b>${fmt(mT)}</b></td></tr>`;
     if (!mAb) return;
     mo.fechas.forEach(f => {
       const conss = Object.keys(dias[f]).sort();
       const s = subDia(f);
       const dAb = !D0782_CERR.has(f);
-      h += `<tr class="grp ${dAb ? '' : 'closed'}" onclick="t0782DiaToggle('${f}')" style="font-weight:600"><td colspan="3" style="padding-left:22px"><span class="caret">▾</span>📅 <b>${fdate(f)}</b> <span class="cnt">· ${conss.length} consolidadores · ${s.dP} pedidos</span></td><td class="num"><b>${fmtU(s.dT / CFG.tDesp)}</b></td><td class="num"><b>${fmt(s.dT)}</b></td></tr>`;
+      h += `<tr class="grp ${dAb ? '' : 'closed'}" onclick="t0782DiaToggle('${f}')" style="font-weight:600"><td colspan="3" style="padding-left:22px"><span class="caret">▾</span>📅 <b>${fdate(f)}</b> <span class="cnt">· ${conss.length} consolidadores · ${s.dP} pedidos</span></td><td class="num"><b>${fmtUT(utDe(nodosDe(dias[f])))}</b></td><td class="num"><b>${fmt(s.dT)}</b></td></tr>`;
       if (!dAb) return;
       conss.forEach(cn => {
         const naves = Object.values(dias[f][cn]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999'));
@@ -2767,15 +2909,15 @@ function render0782(){
         naves.forEach(n => { cT = r3(cT + n.t); cP += n.peds.length; });
         const ck = f + '||' + cn;
         const cAb = !C0782_CERR.has(ck);
-        h += `<tr class="grp ${cAb ? '' : 'closed'}" onclick="t0782ConsToggle(this.dataset.ck)" data-ck="${esc(ck)}"><td colspan="3" style="padding-left:44px"><span class="caret">▾</span>⚓ <b>${esc(cn)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'} · ${cP} pedidos</span></td><td class="num"><b>${fmtU(cT / CFG.tDesp)}</b></td><td class="num"><b>${fmt(cT)}</b></td></tr>`;
+        h += `<tr class="grp ${cAb ? '' : 'closed'}" onclick="t0782ConsToggle(this.dataset.ck)" data-ck="${esc(ck)}"><td colspan="3" style="padding-left:44px"><span class="caret">▾</span>⚓ <b>${esc(cn)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'} · ${cP} pedidos</span></td><td class="num"><b>${fmtUT(utDe(naves))}</b></td><td class="num"><b>${fmt(cT)}</b></td></tr>`;
         if (!cAb) return;
         naves.forEach(n => {
-          h += `<tr class="det"><td style="padding-left:66px">🚢 <b>${esc(n.nave)}</b></td><td>${pillCorte(n.fcd)}</td><td>${pedsCell(n.peds)}</td><td class="num">${fmtU(n.t / CFG.tDesp)}</td><td class="num">${fmt(n.t)}</td></tr>`;
+          h += `<tr class="det"><td style="padding-left:66px">🚢 <b>${esc(n.nave)}</b></td><td>${pillCorte(n.fcd)}</td><td>${pedsCell(n.peds)}</td><td class="num">${fmtUT(utDe([n]))}</td><td class="num">${fmt(n.t)}</td></tr>`;
         });
       });
     });
   });
-  h += `<tr class="tot"><td colspan="2">Total historial</td><td class="num">${tP} pedidos</td><td class="num">${fmtU(tT / CFG.tDesp)}</td><td class="num">${fmt(tT)}</td></tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="2">Total historial</td><td class="num">${tP} pedidos</td><td class="num">${fmtUT(utDe(fechas.flatMap(f => nodosDe(dias[f]))))}</td><td class="num">${fmt(tT)}</td></tr></tbody></table>`;
   el.innerHTML = h;
 }
 function aoa0782(){
@@ -2783,9 +2925,9 @@ function aoa0782(){
   Object.keys(HIST0782.dias).sort().reverse().forEach(f => {
     const d = HIST0782.dias[f];
     (d.pp ? PLANTAS : ['Sin planta']).forEach(pl => {
-      const g = agrupa0782({}, dia0782(d, d.pp ? pl : 'Ambas'), d.res);
+      const g = agrupa0782({}, dia0782(d, d.pp ? pl : 'Ambas'), d.res, trDia(d, d.pp ? pl : 'Ambas'));
       Object.keys(g).sort().forEach(cn => {
-        Object.values(g[cn]).forEach(n => aoa.push([pl, f, cn, n.nave, n.fcd, n.peds.join(', '), r3(n.t / CFG.tDesp), r3(n.t)]));
+        Object.values(g[cn]).forEach(n => aoa.push([pl, f, cn, n.nave, n.fcd, n.peds.join(', '), utDe([n]), r3(n.t)]));
       });
     });
   });
@@ -2800,7 +2942,7 @@ function fmt0782Data(per, pl){
     if (per && per.startsWith('D:') && f !== per.slice(2)) return;
     const d = HIST0782.dias[f];
     const items = dia0782(d, pl || 'Ambas');
-    if (items) agrupa0782(out, items, d.res);
+    if (items) agrupa0782(out, items, d.res, trDia(d, pl || 'Ambas'));
   });
   return out;
 }
@@ -2817,30 +2959,32 @@ function fmtTotales(data){
   Object.values(data).forEach(c => Object.values(c).forEach(n => { p = r3(p + n.p); r = r3(r + n.r); o = r3(o + n.o); }));
   return {p, r, o};
 }
-function fmtResumenTxt(T){
-  const U = t => t / CFG.tDesp;
-  return `<b>${fmtU(U(T.p + T.r + T.o))} UT</b> despachadas · Pila <b>${fmtU(U(T.p))} UT</b> (${fmt(T.p)} t) · Rollo <b>${fmtU(U(T.r))} UT</b> (${fmt(T.r)} t)` +
-    (T.o > 0.0005 ? ` · sin formato ${fmtU(U(T.o))} UT` : '');
+// UT = transportes de salida distintos (toneladas netas > 0); "con Pila" / "con Rollo" = transportes que llevan ese formato (un transporte mixto cuenta en ambos)
+const fmtUT = v => v > 0 ? (Number.isInteger(v) ? nf0.format(v) : nf.format(v)) : '—';
+function nodosDe(data){ return Object.values(data).flatMap(c => Object.values(c)); }
+function fmtResumenTxt(data){
+  const T = fmtTotales(data), N = nodosDe(data);
+  return `<b>${fmtUT(utDe(N)) === '—' ? 0 : fmtUT(utDe(N))} UT</b> despachadas (transportes de salida) · con Pila <b>${fmtUT(utDe(N, 'p')) === '—' ? 0 : fmtUT(utDe(N, 'p'))}</b> (${fmt(T.p)} t) · con Rollo <b>${fmtUT(utDe(N, 'r')) === '—' ? 0 : fmtUT(utDe(N, 'r'))}</b> (${fmt(T.r)} t)` +
+    (T.o > 0.0005 ? ` · sin formato ${fmtUT(utDe(N, 'o'))} (${fmt(T.o)} t)` : '');
 }
 function fmtTablaHTML(data, cerr, toggleFn){
-  const U = t => t / CFG.tDesp;
   const T = fmtTotales(data);
   const hayO = T.o > 0.0005;
-  const celdas = s => `<td class="num">${s.p > 0.0005 ? fmtU(U(s.p)) : '—'}</td><td class="num">${s.r > 0.0005 ? fmtU(U(s.r)) : '—'}</td>` +
-    (hayO ? `<td class="num">${s.o > 0.0005 ? fmtU(U(s.o)) : '—'}</td>` : '') +
-    `<td class="num"><b>${fmtU(U(s.p + s.r + s.o))}</b></td><td class="num">${fmt(s.p + s.r + s.o)}</td>`;
+  const celdas = (s, N) => `<td class="num">${fmtUT(utDe(N, 'p'))}</td><td class="num">${fmtUT(utDe(N, 'r'))}</td>` +
+    (hayO ? `<td class="num">${fmtUT(utDe(N, 'o'))}</td>` : '') +
+    `<td class="num"><b>${fmtUT(utDe(N))}</b></td><td class="num">${fmt(s.p + s.r + s.o)}</td>`;
   let h = `<table><thead><tr><th>Destino / Nave</th><th>Corte doc.</th><th class="num">UT Pila</th><th class="num">UT Rollo</th>${hayO ? '<th class="num">UT sin formato</th>' : ''}<th class="num">UT total</th><th class="num">Ton</th></tr></thead><tbody>`;
   Object.keys(data).sort().forEach(cons => {
     const naves = Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999'));
     const sc = {p: 0, r: 0, o: 0};
     naves.forEach(n => { sc.p = r3(sc.p + n.p); sc.r = r3(sc.r + n.r); sc.o = r3(sc.o + n.o); });
     const abierto = !cerr.has(cons);
-    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="${toggleFn}(this.dataset.c)" data-c="${esc(cons)}"><td colspan="2"><span class="caret">▾</span>⚓ <b>${esc(cons)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'}</span></td>${celdas(sc)}</tr>`;
+    h += `<tr class="grp ${abierto ? '' : 'closed'}" onclick="${toggleFn}(this.dataset.c)" data-c="${esc(cons)}"><td colspan="2"><span class="caret">▾</span>⚓ <b>${esc(cons)}</b> <span class="cnt">· ${naves.length} ${naves.length === 1 ? 'nave' : 'naves'}</span></td>${celdas(sc, naves)}</tr>`;
     if (abierto) naves.forEach(n => {
-      h += `<tr class="det" title="Pedidos: ${esc(n.peds.join(', '))}"><td style="padding-left:30px">🚢 <b>${esc(n.nave)}</b> <span class="cli">· ${n.peds.length} ${n.peds.length === 1 ? 'pedido' : 'pedidos'}</span></td><td>${pillCorteDias(n.fcd)}</td>${celdas(n)}</tr>`;
+      h += `<tr class="det" title="Pedidos: ${esc(n.peds.join(', '))}"><td style="padding-left:30px">🚢 <b>${esc(n.nave)}</b> <span class="cli">· ${n.peds.length} ${n.peds.length === 1 ? 'pedido' : 'pedidos'}</span></td><td>${pillCorteDias(n.fcd)}</td>${celdas(n, [n])}</tr>`;
     });
   });
-  h += `<tr class="tot"><td colspan="2">Total</td>${celdas(T)}</tr></tbody></table>`;
+  h += `<tr class="tot"><td colspan="2">Total</td>${celdas(T, nodosDe(data))}</tr></tbody></table>`;
   return h;
 }
 // porPlanta: [[planta, data], ...] -> una sola hoja con columna Planta
@@ -2850,7 +2994,7 @@ function fmtAoa(porPlanta){
     Object.keys(data).sort().forEach(cons => {
       Object.values(data[cons]).sort((a, b) => (a.fcd || '9999').localeCompare(b.fcd || '9999')).forEach(n => {
         const tt = r3(n.p + n.r + n.o);
-        aoa.push([pl, cons, n.nave, n.fcd, r3(n.p / CFG.tDesp), r3(n.r / CFG.tDesp), r3(n.o / CFG.tDesp), r3(tt / CFG.tDesp), r3(n.p), r3(n.r), tt]);
+        aoa.push([pl, cons, n.nave, n.fcd, utDe([n], 'p'), utDe([n], 'r'), utDe([n], 'o'), utDe([n]), r3(n.p), r3(n.r), tt]);
       });
     });
   });
@@ -2877,7 +3021,7 @@ function renderFmt0782(){
   const data = fmt0782Data(sel.value, DESP_PL);
   const T = fmtTotales(data);
   const sinPl = DESP_PL !== 'Ambas' ? dias0782SinPlanta() : 0;
-  res.innerHTML = `<b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · ` + fmtResumenTxt(T);
+  res.innerHTML = `<b>${esc(DESP_PL === 'Ambas' ? 'Maule + Valdivia' : DESP_PL)}</b> · ` + fmtResumenTxt(data);
   let h = Object.keys(data).length ? fmtTablaHTML(data, FMT0782_CERR, 'tFmtConsToggle') : `<div class="empty">Sin despachos de ${esc(DESP_PL)} en este período.</div>`;
   if (sinPl) h = `<p class="note" style="padding:10px 12px 0">${sinPl} ${sinPl === 1 ? 'día del historial se cargó' : 'días del historial se cargaron'} antes de separar por planta y no ${sinPl === 1 ? 'aparece' : 'aparecen'} aquí: <b>vuelve a subir el 0782</b> de ${sinPl === 1 ? 'ese día' : 'esos días'} (en "Ambas" sí se ven).</p>` + h;
   if (T.o > 0.0005) h = '<p class="note" style="padding:10px 12px 0">Hay días cargados antes de esta versión sin el formato: <b>vuelve a subir el 0782</b> de esos días para separarlos en Pila / Rollo.</p>' + h;
@@ -2888,7 +3032,7 @@ function aoaFmt0782(){
   if (dias0782SinPlanta()){
     // dias antiguos sin planta: se exportan aparte como "Sin planta"
     const viejo = {};
-    Object.keys(HIST0782.dias).forEach(f => { const d = HIST0782.dias[f]; if (!d.pp) agrupa0782(viejo, dia0782(d, 'Ambas'), d.res); });
+    Object.keys(HIST0782.dias).forEach(f => { const d = HIST0782.dias[f]; if (!d.pp) agrupa0782(viejo, dia0782(d, 'Ambas'), d.res, trDia(d, 'Ambas')); });
     lista.push(['Sin planta', viejo]);
   }
   return fmtAoa(lista);
@@ -2913,9 +3057,12 @@ function fmt078Data(pl){
       const nave = pd ? (pd.n || '—') : (hayDet ? 'Sin embarque pendiente' : 'Sin cruce (sube el detalle)');
       const fcd = pd ? (pd.c || '') : '';
       const nk = nave + '||' + fcd;
-      const n = c[nk] || (c[nk] = {nave, fcd, p: 0, r: 0, o: 0, peds: []});
+      const n = c[nk] || (c[nk] = {nave, fcd, p: 0, r: 0, o: 0, peds: [], U: {p: new Set(), r: new Set(), o: new Set()}, L: {p: 0, r: 0, o: 0}});
       n.p = r3(n.p + v[0]); n.r = r3(n.r + v[1]); n.o = r3(n.o + v[2]);
       if (!n.peds.includes(ped)) n.peds.push(ped);
+      const tv = SAP.trPl && SAP.trPl[pl || PLANTA] && SAP.trPl[pl || PLANTA][cons] && SAP.trPl[pl || PLANTA][cons][ped];
+      if (tv) ['p', 'r', 'o'].forEach(j => (tv[j] || []).forEach(id => n.U[j].add(id)));
+      else if (!SAP.trPl || !Object.keys(SAP.trPl).length){ n.L.p += v[0] / CFG.tDesp; n.L.r += v[1] / CFG.tDesp; n.L.o += v[2] / CFG.tDesp; }   // 078 antigua sin transportes
     });
   });
   return out;
@@ -2931,8 +3078,9 @@ function fmt078Vista(pl){
     Object.keys(d).forEach(cons => {
       const c = out[cons] = out[cons] || {};
       Object.keys(d[cons]).forEach(nk => {
-        const s = d[cons][nk], n = c[nk] || (c[nk] = {nave: s.nave, fcd: s.fcd, p: 0, r: 0, o: 0, peds: []});
+        const s = d[cons][nk], n = c[nk] || (c[nk] = {nave: s.nave, fcd: s.fcd, p: 0, r: 0, o: 0, peds: [], U: {p: new Set(), r: new Set(), o: new Set()}, L: {p: 0, r: 0, o: 0}});
         n.p = r3(n.p + s.p); n.r = r3(n.r + s.r); n.o = r3(n.o + s.o);
+        ['p', 'r', 'o'].forEach(j => { s.U[j].forEach(id => n.U[j].add(id)); n.L[j] += s.L[j]; });
         s.peds.forEach(x => { if (!n.peds.includes(x)) n.peds.push(x); });
       });
     });
@@ -2949,7 +3097,7 @@ function renderFmt078(){
   const data = fmt078Vista(DESP_PL);
   if (!data) return vacio('La 078 guardada es de una versión anterior: <b>vuelve a subir la 078</b> de hoy.');
   if (!Object.keys(data).length) return vacio(`La 078 no trae despachos de ${esc(plN)} a consolidadores ni a clientes Edipac / MM Packaging con guía.`);
-  res.innerHTML = `<b>${esc(plN)}</b> · ` + fmtResumenTxt(fmtTotales(data)) + (SAP.fmin !== null ? ` · 078 del ${fdate(serialToISO(SAP.fmin))}` : '') +
+  res.innerHTML = `<b>${esc(plN)}</b> · ` + fmtResumenTxt(data) + (SAP.fmin !== null ? ` · 078 del ${fdate(serialToISO(SAP.fmin))}` : '') +
     (!SAP.despPl ? ' · <b>078 subida antes de separar por planta (muestra ambas): resúbela</b>' : '');
   el.innerHTML = fmtTablaHTML(data, FMT078_CERR, 'tFmt078Toggle');
 }
@@ -3608,8 +3756,28 @@ function kpis(){
     card('n', tN ? s.N.va / tN * 100 : 0, 'Participación de Valdivia en el total no gestionado', 'No gestionada · Valdivia', s.N.va, 'pendiente asignar nave');
 }
 
+// ---- subpestañas dentro de una pestaña (Prioridades naves, Stock 073): cada grupo es un <div class="spg" data-sp data-t>
+const SPSEL = {};
+function spSet(sec, i){
+  SPSEL[sec] = i;
+  const gs = [...document.querySelectorAll('.spg[data-sp="' + sec + '"]')];
+  gs.forEach((g, k) => g.classList.toggle('on', k === i));
+  const bar = $('spTabs_' + sec);
+  if (bar) bar.innerHTML = gs.map((g, k) => `<button class="subtab ${k === i ? 'active' : ''}" onclick="spSet('${sec}',${k})">${esc(g.dataset.t)}</button>`).join('');
+}
+function spInit(){ ['prio', 'stock'].forEach(s => spSet(s, SPSEL[s] || 0)); }
+// explicaciones largas plegadas (los textos fijos de cada pestaña; los que se arman con datos no se tocan)
+function plegarNotas(){
+  document.querySelectorAll('section p.note:not([id])').forEach(p => {
+    if (p.closest('details.como') || p.textContent.length < 170) return;
+    const d = document.createElement('details'); d.className = 'como';
+    const s = document.createElement('summary'); s.textContent = 'ℹ️ Cómo funciona';
+    p.before(d); d.appendChild(s); d.appendChild(p);
+  });
+}
 function setMain(m){
   MAIN = m;
+  const tt = $('mt_' + m); if ($('tabTitle') && tt) $('tabTitle').textContent = tt.textContent.trim();
   ['resumen','carga','prio','riesgo','stock','sim','cie','plan','despacho','buscar'].forEach(x => {
     $('mt_' + x).classList.toggle('active', x === m);
     let show = x === m;
@@ -3748,7 +3916,63 @@ function donutGrupos(GT, COLG, tot){
     `<text x="70" y="64" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--ink);font-family:'IBM Plex Mono',Consolas,monospace">${nf0.format(tot)}</text><text x="70" y="80" text-anchor="middle" font-size="10" style="fill:var(--muted)">t en grupos</text></svg></div>` + leg;
 }
 let EB = null;
+// ---- Resumen marítimo con 073 + 050: carga gestionada / no gestionada por formato (% Pila / Rollo) y prioridades de embarque
+function res7350Gest(){
+  // gestionada = 073 marítima (1801/1802, alm 002, sin semi ni HSM) con nave/embarque asignado en el 073 o en el 050
+  const o = {P: 0, R: 0, O: 0, src: '073'};
+  if (E050){
+    // preferido: peso en plantas (1801/1802-002) del 050, Pila/Rollo según su columna Unidad
+    o.src = '050';
+    prio050Data().forEach(x => { o.P += x.tp || 0; o.R += x.tr || 0; o.O += x.to || 0; });
+  } else if (STK && STK.rows){
+    const conEmb = embIdx073();
+    STK.rows.forEach(r => {
+      if (r.alm !== '002' && r.alm !== '2') return;
+      if (r.centro !== '1801' && r.centro !== '1802') return;
+      if (esSemi(r) || /HSM/i.test(r.cli + ' ' + r.dest + ' ' + r.oc) || stkGrupo(r).g !== 'MAR') return;
+      if (!(r.transp || r.nave || r.bk || conEmb(r.ped, r.pos))) return;
+      if (r.fm === 'P') o.P += r.libre; else if (r.fm === 'R') o.R += r.libre; else o.O += r.libre;
+    });
+  } else return null;
+  return o;
+}
+function renderRes7350(){
+  const el = $('res7350'); if (!el) return;
+  if (!STK && !E050){ el.innerHTML = '<div class="empty">Sube el <b>073</b> y el <b>050</b> para ver este resumen.</div>'; return; }
+  const G = res7350Gest();
+  let N = null;
+  if (STK){ N = {P: 0, R: 0, O: 0}; (ng073Data() || []).forEach(o => { N.P += o.tP || 0; N.R += o.tR || 0; N.O += o.tO || 0; }); }
+  const pc = (v, t) => t > 0.0005 ? (v / t * 100).toFixed(0) + '%' : '—';
+  const barra = (o, col) => { const t = o.P + o.R + o.O; if (t <= 0.0005) return '';
+    return `<div class="distbar" style="margin:6px 0 0" title="Pila / Rollo"><div style="background:${col[0]};flex:${(o.P / t * 100).toFixed(2)} 1 0%">${o.P / t >= .12 ? 'Pila ' + pc(o.P, t) : ''}</div><div style="background:${col[1]};flex:${(o.R / t * 100).toFixed(2)} 1 0%">${o.R / t >= .12 ? 'Rollo ' + pc(o.R, t) : ''}</div>${o.O > 0.0005 ? `<div style="background:#9aa7b4;flex:${(o.O / t * 100).toFixed(2)} 1 0%"></div>` : ''}</div>`; };
+  const card = (tit, o, col, tip, go) => {
+    if (!o) return `<div class="kpi" style="display:block"><div class="lbl">${tit}</div><div class="det">Sube el 073 para calcularla.</div></div>`;
+    const t = o.P + o.R + o.O;
+    return `<div class="kpi" style="display:block;cursor:pointer" title="${tip}" ondblclick="${go}"><div class="lbl">${tit}</div><div class="val">${nf0.format(t)} t</div>` +
+      `<div class="det">Pila <b>${nf0.format(o.P)} t · ${pc(o.P, t)}</b> &nbsp;|&nbsp; Rollo <b>${nf0.format(o.R)} t · ${pc(o.R, t)}</b>${o.O > 0.5 ? ' &nbsp;|&nbsp; sin formato ' + nf0.format(o.O) + ' t' : ''}</div>${barra(o, col)}</div>`;
+  };
+  let h = '<div class="kpis">' +
+    card('Carga gestionada (marítimo)', G, ['#0b8066', '#55a58a'], 'Con nave/embarque asignado (073 o 050) — fuente ' + (G ? G.src : ''), "irTab('prio')") +
+    card('Carga no gestionada (marítimo)', N, ['#c2410c', '#f0a36a'], 'Sin nave ni embarque (073): bloqueada, por gestionar o sin entrega — doble clic: abrir Carga no gestionada', "irCargaTab('N')") +
+    '</div>';
+  // prioridades de embarque con el 050 (nave, stk máximo, pila/rollo)
+  if (E050){
+    const todas = prio050Data().slice().sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
+    const top = todas.slice(0, 8);
+    if (top.length){
+      h += '<div class="tblbox"><div><table style="min-width:620px"><thead><tr><th>Prioridad de embarque (050)</th><th>Stk Máx</th><th class="num">Pila t</th><th class="num">Rollo t</th><th class="num">Total t</th></tr></thead><tbody>';
+      top.forEach(x => {
+        const up = urgPill(urgency(x.stk));
+        h += `<tr class="det"><td><b>${esc(x.nave)}</b><span class="cli" style="display:block;font-size:11px">${esc(x.cons)}</span></td><td><span class="${up.cls} mono">${fdate(x.stk)}${up.mark}</span></td>` +
+          `<td class="num">${(x.tp || 0) > 0.05 ? fmt(x.tp) : '—'}</td><td class="num">${(x.tr || 0) > 0.05 ? fmt(x.tr) : '—'}</td><td class="num"><b>${fmt(x.ma + x.va)}</b></td></tr>`;
+      });
+      h += '</tbody></table></div></div>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques más en Prioridades naves → «Prioridades 050».</p>` : '');
+    } else h += '<div class="empty">Sin embarques con stock en planta en el 050.</div>';
+  } else h += '<div class="empty">Sube el <b>050</b> para ver las prioridades de embarque.</div>';
+  el.innerHTML = h;
+}
 function renderResumen(){
+  renderRes7350();
   // ---- Estado de la operacion: vencidos / urgentes / proximos / normales (por Stk Maximo del detalle)
   let ke = '', dist = '';
   EB = null;
@@ -3985,6 +4209,131 @@ function renderFaltaCarga(){
   h += `<tr class="tot"><td colspan="9">Total falta de producción (${fal.length} pedidos)</td><td class="num">${fmt(tf)}</td></tr></tbody></table>`;
   el.innerHTML = h;
 }
+// ================== IMAGEN DEL SIMULADOR (PNG dibujado en el propio navegador, sin IA ni servicios externos) ==================
+function imgSimModal(){
+  const c = SIM.centro; if (!c) return;
+  const hoy = dateToISO(new Date());
+  const inp = 'style="width:120px;padding:4px"';
+  openModal('🖼 Generar imagen del Simulador — ' + esc(simCentros()[c] || c),
+    `<p class="note">Se dibuja en tu navegador (PNG); no se envía nada a ningún servicio. Deja vacío el stock inicial para usar el del simulador. Si pones el <b>stock del día siguiente</b>, la producción del primer día = stock siguiente − stock inicial + despacho (lo escrito a mano en la tabla del simulador sigue mandando en los demás días).</p>
+     <div class="summary" style="gap:12px;flex-wrap:wrap">
+       <label>Desde <input id="imgDesde" type="date" value="${hoy}" ${inp}></label>
+       <label>Días (2 a 14) <input id="imgDias" type="number" min="2" max="14" value="7" style="width:70px;padding:4px"></label>
+       <label>Stock inicial (t) <input id="imgIni" type="number" step="1" placeholder="auto" ${inp}></label>
+       <label>Stock del día siguiente (t) <input id="imgSig" type="number" step="1" placeholder="opcional" ${inp}></label>
+       <button class="btn" onclick="imgSimGenerar()">Generar</button>
+     </div><div id="imgSimOut" style="margin-top:10px"></div>`);
+}
+function imgSimFilas(c, desde, dias, iniUser, sigUser){
+  const hasta = dateToISO(new Date(isoToDate(desde).getTime() + (dias - 1) * 86400000));
+  const todas = simFilas(c, desde, hasta);
+  const idx = todas.findIndex(x => x.f === desde);
+  const rows = todas.slice(idx, idx + dias).map(x => Object.assign({}, x));
+  let stock = iniUser !== null ? iniUser : rows[0].ini;
+  rows.forEach((x, i) => {
+    if (i === 0 || !x.anclado) x.ini = stock; else stock = x.ini;
+    if (i === 0 && sigUser !== null && !x.prodMan){ x.prod = Math.max(0, r3(sigUser - x.ini + x.desp)); x.prodSrc = 'calc'; }
+    x.varn = x.desp - x.prod;
+    x.fin = x.ini - x.varn;
+    x.totFin = x.fin + x.stockU;
+    stock = x.fin;
+  });
+  return rows;
+}
+function imgSimGenerar(){
+  const c = SIM.centro, desde = $('imgDesde').value;
+  const dias = Math.max(2, Math.min(14, parseInt($('imgDias').value, 10) || 7));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)){ $('imgSimOut').innerHTML = '<span class="neg">Elige una fecha de inicio.</span>'; return; }
+  const iniU = $('imgIni').value.trim() === '' ? null : numv($('imgIni').value);
+  const sigU = $('imgSig').value.trim() === '' ? null : numv($('imgSig').value);
+  const rows = imgSimFilas(c, desde, dias, iniU, sigU);
+  const cv = document.createElement('canvas');
+  dibujaSimImg(cv, rows, simCentros()[c] || c);
+  $('imgSimOut').innerHTML = `<p><a class="btn" id="imgDl" download="simulador_${esc(c)}_${desde}.png">⬇ Descargar PNG</a></p>`;
+  $('imgSimOut').appendChild(cv);
+  cv.style.cssText = 'max-width:100%;height:auto;border:1px solid #cfd8e3';
+  cv.toBlob(b => { $('imgDl').href = URL.createObjectURL(b); }, 'image/png');
+}
+function dibujaSimImg(cv, rows, nombre){
+  const W = 1280, M = 30, DN = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  const mes = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  const lbl = f => { const d = isoToDate(f); return DN[d.getDay()] + ' ' + d.getDate() + ' ' + mes[d.getMonth()]; };
+  const rojo = f => (isoToDate(f).getDay() === 0 && !HABILITADOS.includes(f)) || esFeriado(f);
+  const nF = v => nf0.format(Math.round(v));
+  // calendario: semanas lunes a domingo
+  const primerCol = (isoToDate(rows[0].f).getDay() + 6) % 7;
+  const nSem = Math.ceil((primerCol + rows.length) / 7);
+  const cw = (W - 2 * M) / 7, ch = 150;
+  const yCal = 400, H = yCal + 34 + nSem * ch + 40;
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic';
+  const font = (px, b) => g.font = (b ? 'bold ' : '') + px + 'px Segoe UI, Arial, sans-serif';
+  // ---- título y resumen
+  g.fillStyle = '#12304f'; font(26, true); g.fillText('Simulador de stock — ' + nombre, M, 42);
+  g.fillStyle = '#5b6b7d'; font(14); g.fillText(lbl(rows[0].f) + '  →  ' + lbl(rows[rows.length - 1].f) + '   ·   ' + rows.length + ' días   ·   t/UT ' + CFG.tDesp, M, 66);
+  const sum = (k) => rows.reduce((s, x) => s + x[k], 0);
+  const fin = rows[rows.length - 1];
+  const kp = [['Stock W inicial', nF(rows[0].ini) + ' t'], ['UT despachadas', nF(sum('ut'))], ['Despacho', nF(sum('desp')) + ' t'], ['Producción', nF(sum('prod')) + ' t'], ['Stock W final', nF(fin.fin) + ' t'], ['Stock W+U final', nF(fin.totFin) + ' t']];
+  const kw = (W - 2 * M - 5 * 12) / 6;
+  kp.forEach((k, i) => {
+    const x = M + i * (kw + 12);
+    g.fillStyle = '#eef3f9'; g.fillRect(x, 82, kw, 62);
+    g.fillStyle = '#5b6b7d'; font(13); g.fillText(k[0], x + 12, 104);
+    g.fillStyle = (i === 4 && fin.fin < 0) ? '#c0392b' : '#12304f'; font(22, true); g.fillText(k[1], x + 12, 132);
+  });
+  // ---- gráfico: stock al cierre (barras W, línea W+U)
+  const cx0 = M + 54, cx1 = W - M, cy0 = 190, cy1 = 360;
+  g.fillStyle = '#12304f'; font(16, true); g.fillText('Stock al cierre del día (t)', M, 172);
+  const vals = rows.flatMap(x => [x.fin, x.totFin]);
+  let mx = Math.max(...vals, 1), mn = Math.min(0, ...vals);
+  mx = mx * 1.12;
+  const Y = v => cy1 - (v - mn) / (mx - mn) * (cy1 - cy0);
+  g.strokeStyle = '#d5dde7'; g.fillStyle = '#5b6b7d'; font(11); g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++){
+    const v = mn + (mx - mn) * i / 4, y = Y(v);
+    g.beginPath(); g.moveTo(cx0, y); g.lineTo(cx1, y); g.stroke();
+    g.textAlign = 'right'; g.fillText(nF(v), cx0 - 6, y + 4);
+  }
+  const bw = (cx1 - cx0) / rows.length;
+  rows.forEach((x, i) => {
+    const xc = cx0 + bw * i + bw / 2, y0 = Y(0), y1 = Y(x.fin);
+    g.fillStyle = x.fin < 0 ? '#c0392b' : '#2f6fb5';
+    g.fillRect(xc - bw * 0.28, Math.min(y0, y1), bw * 0.56, Math.abs(y0 - y1));
+    g.textAlign = 'center'; g.fillStyle = '#12304f'; font(11, true); g.fillText(nF(x.fin), xc, Math.min(y0, y1) - 5);
+    g.fillStyle = rojo(x.f) ? '#c0392b' : '#5b6b7d'; font(11, rojo(x.f)); g.fillText(lbl(x.f), xc, cy1 + 16);
+  });
+  g.strokeStyle = '#2e9e6b'; g.fillStyle = '#2e9e6b'; g.lineWidth = 2.5; g.beginPath();
+  rows.forEach((x, i) => { const xc = cx0 + bw * i + bw / 2; if (i) g.lineTo(xc, Y(x.totFin)); else g.moveTo(xc, Y(x.totFin)); });
+  g.stroke();
+  rows.forEach((x, i) => { g.beginPath(); g.arc(cx0 + bw * i + bw / 2, Y(x.totFin), 4, 0, 6.2832); g.fill(); });
+  g.textAlign = 'left'; font(12);
+  g.fillStyle = '#2f6fb5'; g.fillRect(W - 330, 160, 14, 10); g.fillStyle = '#12304f'; g.fillText('Stock W', W - 311, 170);
+  g.fillStyle = '#2e9e6b'; g.fillRect(W - 240, 160, 14, 10); g.fillStyle = '#12304f'; g.fillText('Stock W + U', W - 221, 170);
+  // ---- calendario
+  g.fillStyle = '#12304f'; font(16, true); g.textAlign = 'left'; g.fillText('Calendario', M, yCal - 6);
+  ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].forEach((n, i) => {
+    g.fillStyle = i === 6 ? '#c0392b' : '#12304f'; font(13, true); g.textAlign = 'center'; g.fillText(n, M + i * cw + cw / 2, yCal + 18);
+  });
+  rows.forEach((x, k) => {
+    const pos = primerCol + k, col = pos % 7, sem = Math.floor(pos / 7);
+    const px = M + col * cw, py = yCal + 28 + sem * ch;
+    const r = rojo(x.f);
+    g.fillStyle = r ? '#fdecea' : '#f6f9fc'; g.fillRect(px + 3, py + 3, cw - 6, ch - 6);
+    g.strokeStyle = r ? '#c0392b' : '#cfd8e3'; g.lineWidth = 1; g.strokeRect(px + 3.5, py + 3.5, cw - 7, ch - 7);
+    g.textAlign = 'left'; g.fillStyle = r ? '#c0392b' : '#12304f'; font(15, true);
+    g.fillText(isoToDate(x.f).getDate() + ' ' + mes[isoToDate(x.f).getMonth()] + (esFeriado(x.f) ? ' · feriado' : ''), px + 12, py + 24);
+    const linea = [['UT', nF(x.ut)], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ['W', nF(x.fin) + ' t'], ['W+U', nF(x.totFin) + ' t']];
+    linea.forEach((l, j) => {
+      const yy = py + 46 + j * 20;
+      g.textAlign = 'left'; g.fillStyle = '#5b6b7d'; font(12); g.fillText(l[0], px + 12, yy);
+      g.textAlign = 'right'; g.fillStyle = (l[0] === 'W' && x.fin < 0) ? '#c0392b' : '#12304f'; font(13, true); g.fillText(l[1], px + cw - 12, yy);
+    });
+  });
+  g.textAlign = 'left'; g.fillStyle = '#8795a5'; font(11);
+  g.fillText('Generado ' + new Date().toLocaleString('es-CL') + ' · rojo = domingo o feriado · producción en verde de la tabla = calculada con la 073 del día siguiente', M, H - 14);
+}
 // ================== TAB SIMULADOR ==================
 function simCentros(){
   const set = {};
@@ -4010,15 +4359,23 @@ function simDia(f, campo, v){
   lsSet('cruceSim', SIM);
   renderSim();
 }
-function simFilas(c){
+// UT (transportes distintos con ton netas > 0) y toneladas netas de un día para un centro, desde el historial 0782; null si no hay ese día
+function real0782(centro, f){
+  const d = HIST0782.dias[f], pl = centro === '1801' ? 'Maule' : (centro === '1802' ? 'Valdivia' : '');
+  if (!d || !pl || !d.tr) return null;
+  return {ut: (d.tr[pl] || []).length, t: (d.ton && d.ton[pl]) || 0};
+}
+function simFilas(c, desdeISO, hastaISO){
   const ini = simIniFor(c);
   const prodDef = numv((SIM.prodDef || {})[c]);
   const stockUDef = numv((SIM.stockU || {})[c]);
   let stock = SIM.iniOv[c] !== undefined && SIM.iniOv[c] !== '' ? numv(SIM.iniOv[c]) : ini.v;
   const filas = [];
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-  const d0 = new Date(hoy.getFullYear(), hoy.getMonth(), 1);   // siempre desde el 1 del mes en curso
-  const finD = new Date(hoy); finD.setDate(finD.getDate() + 21);
+  let d0 = new Date(hoy.getFullYear(), hoy.getMonth(), 1);   // siempre desde el 1 del mes en curso
+  let finD = new Date(hoy); finD.setDate(finD.getDate() + 21);
+  if (desdeISO && isoToDate(desdeISO) < d0) d0 = isoToDate(desdeISO);   // rangos pedidos por la imagen
+  if (hastaISO && isoToDate(hastaISO) > finD) finD = isoToDate(hastaISO);
   const datos = (SIM.dias[c] || {});
   for (let d = new Date(d0); d <= finD; d.setDate(d.getDate() + 1)){
     const f = dateToISO(d);
@@ -4026,13 +4383,22 @@ function simFilas(c){
     // Dia con 073 subido: el stock inicial queda anclado al valor real del historico
     const anclado = !!(HIST[f] && HIST[f].g && HIST[f].g[c]);
     if (anclado) stock = HIST[f].g[c].total;
-    const prod = dd.prod !== undefined ? numv(dd.prod) : prodDef;
-    const ut = numv(dd.ut);
-    const desp = ut * CFG.tDesp;
+    // UT y toneladas REALES de la 0782 (centro 1801 = Maule, 1802 = Valdivia); lo escrito a mano manda
+    const real = real0782(c, f);
+    const utMan = dd.ut !== undefined;
+    const ut = utMan ? numv(dd.ut) : (real ? real.ut : 0);
+    const desp = utMan ? ut * CFG.tDesp : (real ? real.t : 0);
+    // Producción: manual > calculada (073 del día y del día siguiente: stock siguiente − stock del día + despacho) > valor general
+    let prod = dd.prod !== undefined ? numv(dd.prod) : prodDef, prodSrc = dd.prod !== undefined ? 'man' : 'def';
+    if (dd.prod === undefined){
+      const sig = new Date(d); sig.setDate(sig.getDate() + 1);
+      const g0 = HIST[f] && HIST[f].g && HIST[f].g[c], g1 = HIST[dateToISO(sig)] && HIST[dateToISO(sig)].g && HIST[dateToISO(sig)].g[c];
+      if (g0 && g1 && (utMan || real)){ prod = Math.max(0, r3(g1.total - g0.total + desp)); prodSrc = 'calc'; }   // producción negativa = 0
+    }
     const varn = desp - prod;
     const finV = stock - varn;
     const stku = dd.stku !== undefined ? numv(dd.stku) : stockUDef;
-    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, ut, utMan: dd.ut !== undefined,
+    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, prodSrc, ut, utMan, utReal: !utMan && !!real,
       desp, varn, fin: finV, stockU: stku, stkuMan: dd.stku !== undefined, totFin: finV + stku, pasado: d < hoy, esHoy: d.getTime() === hoy.getTime()});
     stock = finV;
   }
@@ -4058,6 +4424,8 @@ function renderSim(){
     `<span>Producción diaria: <input class="cell" style="width:80px" type="number" step="1" min="0" value="${prodDef || ''}" onchange="simProdDef(this.value)" title="Se usa en todos los días; puedes cambiar días puntuales en la tabla"> t</span>` +
     `<span>Stock U: <input class="cell" style="width:80px" type="number" step="1" min="0" value="${stockU || ''}" onchange="simStockU(this.value)" title="Stock que se suma al total final"> t</span>` +
     `<span class="prog">t/UT: ${CFG.tDesp}</span>` +
+    `<button class="btn" onclick="imgSimModal()" title="Genera un PNG con resumen, gráfico y calendario (sin enviar nada a internet)">🖼 Generar imagen</button>` +
+    `<button class="btn" onclick="editarFeriados()" title="Feriados de Chile que usa el Stk Máximo y el calendario">📅 Feriados</button>` +
     `<button class="btn" onclick="if(confirm('¿Borrar UT, producción y ajustes del simulador de este centro?')){ delete SIM.dias[SIM.centro]; delete SIM.iniOv[SIM.centro]; if(SIM.prodDef) delete SIM.prodDef[SIM.centro]; if(SIM.stockU) delete SIM.stockU[SIM.centro]; lsSet('cruceSim', SIM); renderSim(); }">Limpiar simulador</button>`;
   const DIAS_NOM = ['dom','lun','mar','mié','jue','vie','sáb'];
   let h = '<table style="min-width:920px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num">UT</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
@@ -4067,8 +4435,8 @@ function renderSim(){
     const fechaCell = `<span class="${rojo ? 'neg' : ''} ${x.pasado ? 'cli' : ''}"><b>${dnom} ${fdate(x.f)}</b></span>` + (x.esHoy ? ' <span class="pill ok">hoy</span>' : '');
     h += `<tr class="det" ${x.pasado ? 'style="opacity:.75"' : ''}><td class="mono">${fechaCell}</td>` +
       `<td class="num">${x.anclado ? `<span class="pill ok" title="Stock real del 073 subido este día">073</span> <b>${nf0.format(x.ini)}</b>` : nf0.format(x.ini)}</td>` +
-      `<td class="num"><input class="cell" type="number" step="1" min="0" value="${x.prodMan ? x.prod : ''}" placeholder="${prodDef ? nf0.format(prodDef) : '0'}" onchange="simDia('${x.f}','prod',this.value)"></td>` +
-      `<td class="num"><input class="cell" style="width:60px" type="number" step="1" min="0" value="${x.utMan ? x.ut : ''}" onchange="simDia('${x.f}','ut',this.value)"></td>` +
+      `<td class="num"><input class="cell" type="number" step="1" ${x.prodSrc === 'calc' ? 'style="background:#e8f6ec" title="Calculada: stock 073 del día siguiente − stock del día + despacho (escribe un valor para reemplazarla)"' : ''} value="${x.prodMan ? x.prod : (x.prodSrc === 'calc' ? Math.round(x.prod) : '')}" placeholder="${prodDef ? nf0.format(prodDef) : '0'}" onchange="simDia('${x.f}','prod',this.value)"></td>` +
+      `<td class="num"><input class="cell" style="width:60px${x.utReal ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.utMan || x.utReal ? x.ut : ''}" ${x.utReal ? 'title="Real de la 0782: transportes de salida distintos (ton netas > 0)"' : ''} onchange="simDia('${x.f}','ut',this.value)"></td>` +
       `<td class="num">${nf0.format(x.desp)}</td><td class="num">${nf0.format(x.varn)}</td>` +
       `<td class="num"><b class="${x.fin < 0 ? 'neg' : ''}">${nf0.format(x.fin)}</b></td>` +
       `<td class="num"><input class="cell" style="width:70px" type="number" step="1" min="0" value="${x.stkuMan ? x.stockU : ''}" placeholder="${stockU ? nf0.format(stockU) : '0'}" onchange="simDia('${x.f}','stku',this.value)" title="Stock U de este día (vacío = usar el valor general)"></td>` +
@@ -4678,7 +5046,7 @@ function ng073Data(){
     const k = 'X:' + r.ped;
     if (!map[k]){
       const [cons, csrc] = consDe(r);
-      map[k] = {k, cons, csrc, pais: r.pais, ped: r.ped, cli: r.cli, dest: r.dest, ests: [], blqs: [], ents: [], fent: '', fms: [], ma: 0, va: 0, ot: 0, tot: 0, tEnt: 0};
+      map[k] = {k, cons, csrc, pais: r.pais, ped: r.ped, cli: r.cli, dest: r.dest, ests: [], blqs: [], ents: [], fent: '', fms: [], ma: 0, va: 0, ot: 0, tot: 0, tEnt: 0, tP: 0, tR: 0, tO: 0};
     }
     const o = map[k];
     if (!o.ests.includes(est)) o.ests.push(est);
@@ -4692,6 +5060,7 @@ function ng073Data(){
     if (fm && !o.fms.includes(fm)) o.fms.push(fm);
     if (r.centro === '1801') o.ma = r3(o.ma + r.libre); else if (r.centro === '1802') o.va = r3(o.va + r.libre); else o.ot = r3(o.ot + r.libre);
     o.tot = r3(o.tot + r.libre);
+    if (r.fm === 'P') o.tP = r3(o.tP + r.libre); else if (r.fm === 'R') o.tR = r3(o.tR + r.libre); else o.tO = r3(o.tO + r.libre);
   });
   const ORD = ['ENT', 'SINE', 'SALD', 'BLOQ'];
   // pedidos de más de 3 meses (por el número de pedido) solo si pesan más de 15 t
@@ -5590,7 +5959,7 @@ async function exportExcel(todo){
   saveFile('cruce' + suf + '_' + (DET ? DET.corte : dateToISO(new Date())) + '.xlsx', buf);
 }
 // Respaldo / restauracion de todos los datos del panel (para verlos en otra PC)
-const LS_KEYS = ['cruceData3','cruceHist073','cruceHist0782','cruceSim','crucePlan3','cruceChecks','cruceCfg','cruceUser'];
+const LS_KEYS = ['cruceData3','cruceHist073','cruceHist0782','cruceSim','cruceFeriados','cruceHabilitados','crucePlan3','cruceChecks','cruceCfg','cruceUser'];
 function exportDatos(){
   const out = {panel: 'cruce-carga', fecha: dateToISO(new Date())};
   LS_KEYS.forEach(k => { try { const v = localStorage.getItem(k); if (v) out[k] = JSON.parse(v); } catch(e){} });
@@ -5895,6 +6264,8 @@ window.APP = {ingestDetalle, ingest078, ingestTransporte, planAggs, planCalc, pr
 restoreData();
 nombreUI();
 fechaUI();
+plegarNotas();
+spInit();
 refreshAll();
 </script>
 <!--A-END-->
