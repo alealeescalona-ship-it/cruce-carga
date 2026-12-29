@@ -337,8 +337,39 @@ td input.cell:focus{border-color:var(--brand);box-shadow:var(--glow)}
     <div class="tblbox"><div id="resReady"></div></div>
     </div>
     <div class="spg" data-sp="resumen" data-t="Resumen 073 + 050">
-    <div class="seclbl">Resumen marítimo con 073 + 050 (no depende de la hoja Datos)</div>
-    <div id="res7350"></div>
+    <p class="note">Mismos informes que «Resumen con Datos», armados solo con el <b>073</b>, el <b>050</b> y la <b>078</b> (marítimo): sirve cuando la hoja Datos no está al día.</p>
+    <div class="seclbl">Estado de la operación — embarques por Stk Máximo (050)</div>
+    <div class="kpis" id="resEstado2"></div>
+    <div id="resDist2"></div>
+    <div class="band3">
+      <div class="card">
+        <div class="cardh"><b>🚢 Prioridades de embarque (050)</b><button class="btn mini" onclick="irTab('prio')">Ver todas →</button></div>
+        <p class="note" style="margin:0 0 8px">Embarques urgentes (Stk Máximo de hoy a 3 días).</p>
+        <div id="resNaves2"></div>
+      </div>
+      <div class="card">
+        <div class="cardh"><b>📊 Operación del día (078)</b><button class="btn mini" onclick="irTab('plan')">Ver detalle →</button></div>
+        <div id="resOpDia2"></div>
+      </div>
+      <div class="card">
+        <div class="cardh"><b>🧯 Carga en riesgo (050)</b><button class="btn mini" onclick="irTab('riesgo')">Ver detalle →</button></div>
+        <div id="resRiesgo2"></div>
+      </div>
+    </div>
+    <div class="seclbl">KPI de gestión (marítimo)</div>
+    <div class="kpis" id="res7350"></div>
+    <div class="secttl">Stock por grupo (073)</div>
+    <div class="band2">
+      <div class="card"><div id="resGrupoDonut2"></div></div>
+      <div class="tblbox"><div id="resStock2"></div></div>
+    </div>
+    <div class="secttl">Stock 073 por año del pedido</div>
+    <div class="tblbox" style="padding:12px"><div id="resAnioChart2"></div></div>
+    <div class="tblbox"><div id="resAnio2"></div></div>
+    <div class="secttl">⚓ Saldos W por consolidador y planta</div>
+    <div class="tblbox"><div id="resSaldosW2"></div></div>
+    <div class="secttl">📦 Toneladas gestionadas por tipo — Pila / Rollo (archivo 050)</div>
+    <div class="tblbox"><div id="resTipo0502"></div></div>
     </div>
   </section>
 
@@ -3956,10 +3987,53 @@ function renderRes7350(){
     return `<div class="kpi" style="display:block;cursor:pointer" title="${tip}" ondblclick="${go}"><div class="lbl">${tit}</div><div class="val">${nf0.format(t)} t</div>` +
       `<div class="det">Pila <b>${nf0.format(o.P)} t · ${pc(o.P, t)}</b> &nbsp;|&nbsp; Rollo <b>${nf0.format(o.R)} t · ${pc(o.R, t)}</b>${o.O > 0.5 ? ' &nbsp;|&nbsp; sin formato ' + nf0.format(o.O) + ' t' : ''}</div>${barra(o, col)}</div>`;
   };
-  let h = '<div class="kpis">' +
+  let h = '' +
     card('Carga gestionada (marítimo)', G, ['#0b8066', '#55a58a'], 'Con nave/embarque asignado (073 o 050) — fuente ' + (G ? G.src : ''), "irTab('prio')") +
-    card('Carga no gestionada (marítimo)', N, ['#c2410c', '#f0a36a'], 'Sin nave ni embarque (073): bloqueada, por gestionar o sin entrega — doble clic: abrir Carga no gestionada', "irCargaTab('N')") +
-    '</div>';
+    card('Carga no gestionada (marítimo)', N, ['#c2410c', '#f0a36a'], 'Sin nave ni embarque (073): bloqueada, por gestionar o sin entrega — doble clic: abrir Carga no gestionada', "irCargaTab('N')");
+  // UT despachadas vs programadas (078 + programa de transporte) y stock disponible 073
+  ['Maule', 'Valdivia'].forEach(pl => {
+    const pcx = planCalc(pl);
+    let sp = 0, sd = 0;
+    pcx.rows.forEach(x => { sp += x.prog; sd += x.desp; });
+    if (sp > 0 || sd > 0) h += `<div class="kpi kpr" title="Avance del día (078 sobre programa) — doble clic: abrir Planificación" ondblclick="irTab('plan')"><div><div class="lbl">UT ${pl}</div><div class="val">${fmtU(sd)} / ${fmtU(sp)}</div><div class="det">despachadas / programadas</div></div>${ring(sp > 0 ? sd / sp * 100 : 0)}</div>`;
+  });
+  if (STK){
+    let stot = 0; STK.rows.forEach(r => stot += r.libre);
+    h += `<div class="kpi kpr" title="Stock 073 de todos los centros — doble clic: abrir Stock 073" ondblclick="irTab('stock')"><div><div class="lbl">Stock disponible (073)</div><div class="val">${nf0.format(stot)} t</div><div class="det">${Object.keys(STK.centros).length} centros</div></div></div>`;
+  }
+  el.innerHTML = h;
+  h = '';
+  // estado de la operación por Stk Máximo (050)
+  const L = E050 ? prio050Data() : [];
+  const E2 = {bad: {n: 0, t: 0}, warn: {n: 0, t: 0}, soon: {n: 0, t: 0}, ok: {n: 0, t: 0}};
+  L.forEach(x => { const e = E2[urgency(x.stk)] || E2.ok; e.n++; e.t += x.ma + x.va; });
+  const totN = L.length || 1;
+  const cardE = (cls, tono, lbl, e, f, tip) =>
+    `<div class="kpi kpr ${cls}" title="${tip} — doble clic: ver en Prioridades" ondblclick="irPrio('${f}')"><div><div class="lbl">${lbl}</div><div class="val">${e.n}</div><div class="det">${fmt(e.t)} t · ${e.n === 1 ? '1 embarque' : e.n + ' embarques'}</div></div>${ring(e.n / totN * 100, tono)}</div>`;
+  $('resEstado2').innerHTML = !E050 ? '<div class="empty">Sube el 050 para ver el estado de los embarques.</div>' :
+    cardE('e-bad', 'bad', '⛔ Vencidos', E2.bad, 'b', 'Stk Máximo ya pasado') + cardE('e-warn', 'warn', '⚠️ Urgentes', E2.warn, 'w', 'Stk Máximo entre hoy y 3 días') +
+    cardE('e-soon', 'soon', '🕒 Próximos', E2.soon, 's', 'Stk Máximo en 4 a 5 días') + cardE('e-ok', 'brand', '✅ Normales', E2.ok, 'n', 'Stk Máximo a más de 5 días');
+  const tT = E2.bad.t + E2.warn.t + E2.soon.t + E2.ok.t;
+  $('resDist2').innerHTML = tT > 0 ? '<div class="distbar" title="Toneladas pendientes por estado">' + [['bad', '#dc2626', 'Vencidos', 'b'], ['warn', '#ea580c', 'Urgentes', 'w'], ['soon', '#eab308', 'Próximos', 's'], ['ok', '#16a34a', 'Normales', 'n']].map(([u, color, lbl, f]) => {
+    const e = E2[u]; if (e.t <= 0) return '';
+    const pcx = e.t / tT * 100;
+    return `<div style="background:${color};flex:${pcx.toFixed(2)} 1 0%${u === 'soon' ? ';color:#713f12' : ''}" title="${lbl}: ${fmt(e.t)} t (${pcx.toFixed(0)}%)" ondblclick="irPrio('${f}')">${pcx >= 9 ? lbl + ' · ' + nf0.format(e.t) + ' t' : ''}</div>`;
+  }).join('') + '</div>' : '';
+  // operación del día con la 078
+  let od = opDiaHTML(E050 ? E2 : null);
+  $('resOpDia2').innerHTML = od;
+  // resumen de carga en riesgo (base 050): contenedores solicitados y en riesgo (los contenedores vienen de Datos cuando el transporte está ahí)
+  if (E050 && E050.rows.length && E050.rows[0].ce !== undefined){
+    const R = riesgoData('050');
+    const conR = R.filter(x => x.fal > 0.0005);
+    let cS = 0, cA = 0, tS = 0, tF = 0, sd = 0;
+    R.forEach(x => { cS += x.cont || 0; cA += x.contAf || 0; tS += x.tonSol || 0; tF += x.fal || 0; if (x.sinCont) sd++; });
+    $('resRiesgo2').innerHTML = `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0">` +
+      `<div class="kpi"><div class="lbl">Cont. solicitados</div><div class="val">${nf0.format(cS)}</div><div class="det">${R.length} embarques (corte en 3 semanas)</div></div>` +
+      `<div class="kpi n"><div class="lbl">Cont. en riesgo</div><div class="val">${nf0.format(cA)}</div><div class="det">${conR.length} embarques con faltante</div></div></div>` +
+      `<p class="note" style="margin:8px 0 0">Solicitado <b>${fmt(tS)} t</b> · falta por llegar <b>${fmt(tF)} t</b>${sd ? ` · ${sd} embarques no están en Datos (contenedores sin dato)` : ''}.</p>`;
+  } else $('resRiesgo2').innerHTML = '<div class="empty">Sube el 050 (versión con columnas de centro) para ver la carga en riesgo.</div>';
+  renderResInd('2');
   // prioridades de embarque con el 050 (nave, stk máximo, pila/rollo)
   if (E050){
     const todas = prio050Data().filter(x => urgency(x.stk) === 'warn').sort((a, b) => (a.stk || '9999-99').localeCompare(b.stk || '9999-99'));
@@ -3974,67 +4048,10 @@ function renderRes7350(){
       h += '</tbody></table></div></div>' + (todas.length > top.length ? `<p class="note">+ ${todas.length - top.length} embarques urgentes más en Prioridades naves → «Prioridades 050».</p>` : '');
     } else h += '<div class="empty">Sin embarques urgentes en el 050 ✅</div>';
   } else h += '<div class="empty">Sube el <b>050</b> para ver las prioridades de embarque.</div>';
-  el.innerHTML = h;
+  $('resNaves2').innerHTML = h;
 }
-function renderResumen(){
-  renderRes7350();
-  // ---- Estado de la operacion: vencidos / urgentes / proximos / normales (por Stk Maximo del detalle)
-  let ke = '', dist = '';
-  EB = null;
-  if (DET){
-    const plist = prioData();
-    const E = {bad: {n: 0, t: 0}, warn: {n: 0, t: 0}, soon: {n: 0, t: 0}, ok: {n: 0, t: 0}};
-    EB = E;
-    plist.forEach(x => { const e = E[urgency(x.stk)] || E.ok; e.n++; e.t += x.ma + x.va; });
-    const totN = plist.length || 1;
-    const cardE = (cls, tono, lbl, e, f, tip) =>
-      `<div class="kpi kpr ${cls}" title="${tip} — doble clic: ver esas naves en Prioridades" ondblclick="irPrio('${f}')"><div><div class="lbl">${lbl}</div><div class="val">${e.n}</div><div class="det">${fmt(e.t)} t · ${e.n === 1 ? '1 nave' : e.n + ' naves'}</div></div>${ring(e.n / totN * 100, tono)}</div>`;
-    ke = cardE('e-bad', 'bad', '⛔ Vencidos', E.bad, 'b', 'Stk Máximo ya pasado') +
-      cardE('e-warn', 'warn', '⚠️ Urgentes', E.warn, 'w', 'Stk Máximo entre hoy y 3 días') +
-      cardE('e-soon', 'soon', '🕒 Próximos', E.soon, 's', 'Stk Máximo en 4 a 5 días') +
-      cardE('e-ok', 'brand', '✅ Normales', E.ok, 'n', 'Stk Máximo a más de 5 días');
-    const DC = [['bad','#dc2626','Vencidos','b'], ['warn','#ea580c','Urgentes','w'], ['soon','#eab308','Próximos','s'], ['ok','#16a34a','Normales','n']];
-    const tT = E.bad.t + E.warn.t + E.soon.t + E.ok.t;
-    if (tT > 0){
-      dist = '<div class="distbar" title="Toneladas pendientes por estado">' + DC.map(([u, color, lbl, f]) => {
-        const e = E[u];
-        if (e.t <= 0) return '';
-        const pc = e.t / tT * 100;
-        return `<div style="background:${color};flex:${pc.toFixed(2)} 1 0%${u === 'soon' ? ';color:#713f12' : ''}" title="${lbl}: ${fmt(e.t)} t (${pc.toFixed(0)}%) — doble clic: ver en Prioridades" ondblclick="irPrio('${f}')">${pc >= 9 ? lbl + ' · ' + nf0.format(e.t) + ' t' : ''}</div>`;
-      }).join('') + '</div>';
-    }
-  }
-  $('resEstado').innerHTML = ke;
-  $('resDist').innerHTML = dist;
-  // ---- KPIs de gestion
-  let k = '';
-  if (DET){
-    let gm = 0, gv = 0, nm = 0, nv = 0;
-    gPend().forEach(r => { gm += r.ma; gv += r.va; });
-    nRows().forEach(r => { nm += r.ma; nv += r.va; });
-    k += `<div class="kpi kpr g" title="Doble clic: abrir Carga gestionada" ondblclick="irCargaTab('G')"><div><div class="lbl">Carga gestionada</div><div class="val">${fmt(gm + gv)} t</div><div class="det">Maule ${fmt(gm)} · Valdivia ${fmt(gv)}</div></div>${deco('rip')}</div>`;
-    k += `<div class="kpi kpr n hl" title="Doble clic: abrir Carga no gestionada" ondblclick="irCargaTab('N')"><div><div class="lbl">Carga no gestionada</div><div class="val">${fmt(nm + nv)} t</div><div class="det">Maule ${fmt(nm)} · Valdivia ${fmt(nv)}</div></div>${deco('radar')}</div>`;
-  }
-  ['Maule','Valdivia'].forEach(pl => {
-    const pc = planCalc(pl);
-    let sp = 0, sd = 0;
-    pc.rows.forEach(x => { sp += x.prog; sd += x.desp; });
-    if (sp > 0 || sd > 0) k += `<div class="kpi kpr" title="Avance del día: UT despachadas sobre programadas — doble clic: abrir Planificación" ondblclick="irTab('plan')"><div><div class="lbl">UT ${pl}</div><div class="val">${fmtU(sd)} / ${fmtU(sp)}</div><div class="det">despachadas / programadas</div></div>${ring(sp > 0 ? sd / sp * 100 : 0)}</div>`;
-  });
-  if (STK){
-    let stot = 0;
-    STK.rows.forEach(r => stot += r.libre);
-    k += `<div class="kpi kpr" title="Stock 073 de todos los centros — doble clic: abrir Stock 073" ondblclick="irTab('stock')"><div><div class="lbl">Stock disponible (073)</div><div class="val">${nf0.format(stot)} t</div><div class="det">${Object.keys(STK.centros).length} centros</div></div>${deco('rip')}</div>`;
-  }
-  if (DET && DET.saldos && DET.saldos.length){
-    let sw = 0;
-    DET.saldos.forEach(s => sw += s.tot);
-    k += `<div class="kpi kpr ${sw > 0 ? 'n' : 'g'}" title="Saldos de embarques contabilizados — doble clic: ver el detalle" ondblclick="irSaldos()"><div><div class="lbl">Saldos pendientes</div><div class="val">${fmt(sw)} t</div><div class="det">${DET.saldos.length} naves con saldo</div></div>${deco(sw > 0 ? 'dotsWarn' : 'dots')}</div>`;
-  }
-  if (DET && DET.alert) k += `<div class="kpi kpr ${DET.alert.length ? 'n' : 'g'}" title="Doble clic: abrir Stock repartido" ondblclick="irCargaTab('A')"><div><div class="lbl">Stock repartido</div><div class="val">${DET.alert.length}</div><div class="det">embarques en 2+ consolidadores</div></div>${deco(DET.alert.length ? 'dotsWarn' : 'dots')}</div>`;
-  $('resKpis').innerHTML = k || '<div class="empty">Sube el detalle de cartulinas para ver el resumen de carga.</div>';
-  // ---- Tarjeta Operación del día (UT despachadas vs programadas + avance)
-  {
+// Tarjeta Operación del día (UT despachadas vs programadas + avance); EB = conteo de naves por urgencia (Datos o 050)
+function opDiaHTML(EB){
     let od = '', tSp = 0, tSd = 0, anyUT = false;
     ['Maule','Valdivia'].forEach(pl => {
       const pc = planCalc(pl);
@@ -4054,8 +4071,11 @@ function renderResumen(){
         ? `<div class="opbanner mal" onclick="irPrio('b')" title="Clic: ver las naves vencidas">⛔ <b>${EB.bad.n} ${EB.bad.n === 1 ? 'nave vencida' : 'naves vencidas'}</b> — revisa Prioridades</div>`
         : '<div class="opbanner bien">✅ <b>Operación dentro de parámetros</b> — sin naves vencidas</div>';
     }
-    $('resOpDia').innerHTML = od;
-  }
+  return od;
+}
+// Bloques que no dependen de Datos (073, Saldo W, 050): sfx '' = pestaña con Datos, '2' = pestaña 073 + 050
+function renderResInd(sfx){
+  const $ = id => document.getElementById(id + sfx);
   // Stock por grupo (sin desgloses)
   if (STK){
     const centros = Object.keys(STK.centros);
@@ -4167,6 +4187,66 @@ function renderResumen(){
   } else {
     $('resTipo050').innerHTML = '<div class="empty">Sube el archivo 050 para ver Pila / Rollo gestionado.</div>';
   }
+}
+function renderResumen(){
+  renderRes7350();
+  // ---- Estado de la operacion: vencidos / urgentes / proximos / normales (por Stk Maximo del detalle)
+  let ke = '', dist = '';
+  EB = null;
+  if (DET){
+    const plist = prioData();
+    const E = {bad: {n: 0, t: 0}, warn: {n: 0, t: 0}, soon: {n: 0, t: 0}, ok: {n: 0, t: 0}};
+    EB = E;
+    plist.forEach(x => { const e = E[urgency(x.stk)] || E.ok; e.n++; e.t += x.ma + x.va; });
+    const totN = plist.length || 1;
+    const cardE = (cls, tono, lbl, e, f, tip) =>
+      `<div class="kpi kpr ${cls}" title="${tip} — doble clic: ver esas naves en Prioridades" ondblclick="irPrio('${f}')"><div><div class="lbl">${lbl}</div><div class="val">${e.n}</div><div class="det">${fmt(e.t)} t · ${e.n === 1 ? '1 nave' : e.n + ' naves'}</div></div>${ring(e.n / totN * 100, tono)}</div>`;
+    ke = cardE('e-bad', 'bad', '⛔ Vencidos', E.bad, 'b', 'Stk Máximo ya pasado') +
+      cardE('e-warn', 'warn', '⚠️ Urgentes', E.warn, 'w', 'Stk Máximo entre hoy y 3 días') +
+      cardE('e-soon', 'soon', '🕒 Próximos', E.soon, 's', 'Stk Máximo en 4 a 5 días') +
+      cardE('e-ok', 'brand', '✅ Normales', E.ok, 'n', 'Stk Máximo a más de 5 días');
+    const DC = [['bad','#dc2626','Vencidos','b'], ['warn','#ea580c','Urgentes','w'], ['soon','#eab308','Próximos','s'], ['ok','#16a34a','Normales','n']];
+    const tT = E.bad.t + E.warn.t + E.soon.t + E.ok.t;
+    if (tT > 0){
+      dist = '<div class="distbar" title="Toneladas pendientes por estado">' + DC.map(([u, color, lbl, f]) => {
+        const e = E[u];
+        if (e.t <= 0) return '';
+        const pc = e.t / tT * 100;
+        return `<div style="background:${color};flex:${pc.toFixed(2)} 1 0%${u === 'soon' ? ';color:#713f12' : ''}" title="${lbl}: ${fmt(e.t)} t (${pc.toFixed(0)}%) — doble clic: ver en Prioridades" ondblclick="irPrio('${f}')">${pc >= 9 ? lbl + ' · ' + nf0.format(e.t) + ' t' : ''}</div>`;
+      }).join('') + '</div>';
+    }
+  }
+  $('resEstado').innerHTML = ke;
+  $('resDist').innerHTML = dist;
+  // ---- KPIs de gestion
+  let k = '';
+  if (DET){
+    let gm = 0, gv = 0, nm = 0, nv = 0;
+    gPend().forEach(r => { gm += r.ma; gv += r.va; });
+    nRows().forEach(r => { nm += r.ma; nv += r.va; });
+    k += `<div class="kpi kpr g" title="Doble clic: abrir Carga gestionada" ondblclick="irCargaTab('G')"><div><div class="lbl">Carga gestionada</div><div class="val">${fmt(gm + gv)} t</div><div class="det">Maule ${fmt(gm)} · Valdivia ${fmt(gv)}</div></div>${deco('rip')}</div>`;
+    k += `<div class="kpi kpr n hl" title="Doble clic: abrir Carga no gestionada" ondblclick="irCargaTab('N')"><div><div class="lbl">Carga no gestionada</div><div class="val">${fmt(nm + nv)} t</div><div class="det">Maule ${fmt(nm)} · Valdivia ${fmt(nv)}</div></div>${deco('radar')}</div>`;
+  }
+  ['Maule','Valdivia'].forEach(pl => {
+    const pc = planCalc(pl);
+    let sp = 0, sd = 0;
+    pc.rows.forEach(x => { sp += x.prog; sd += x.desp; });
+    if (sp > 0 || sd > 0) k += `<div class="kpi kpr" title="Avance del día: UT despachadas sobre programadas — doble clic: abrir Planificación" ondblclick="irTab('plan')"><div><div class="lbl">UT ${pl}</div><div class="val">${fmtU(sd)} / ${fmtU(sp)}</div><div class="det">despachadas / programadas</div></div>${ring(sp > 0 ? sd / sp * 100 : 0)}</div>`;
+  });
+  if (STK){
+    let stot = 0;
+    STK.rows.forEach(r => stot += r.libre);
+    k += `<div class="kpi kpr" title="Stock 073 de todos los centros — doble clic: abrir Stock 073" ondblclick="irTab('stock')"><div><div class="lbl">Stock disponible (073)</div><div class="val">${nf0.format(stot)} t</div><div class="det">${Object.keys(STK.centros).length} centros</div></div>${deco('rip')}</div>`;
+  }
+  if (DET && DET.saldos && DET.saldos.length){
+    let sw = 0;
+    DET.saldos.forEach(s => sw += s.tot);
+    k += `<div class="kpi kpr ${sw > 0 ? 'n' : 'g'}" title="Saldos de embarques contabilizados — doble clic: ver el detalle" ondblclick="irSaldos()"><div><div class="lbl">Saldos pendientes</div><div class="val">${fmt(sw)} t</div><div class="det">${DET.saldos.length} naves con saldo</div></div>${deco(sw > 0 ? 'dotsWarn' : 'dots')}</div>`;
+  }
+  if (DET && DET.alert) k += `<div class="kpi kpr ${DET.alert.length ? 'n' : 'g'}" title="Doble clic: abrir Stock repartido" ondblclick="irCargaTab('A')"><div><div class="lbl">Stock repartido</div><div class="val">${DET.alert.length}</div><div class="det">embarques en 2+ consolidadores</div></div>${deco(DET.alert.length ? 'dotsWarn' : 'dots')}</div>`;
+  $('resKpis').innerHTML = k || '<div class="empty">Sube el detalle de cartulinas para ver el resumen de carga.</div>';
+  $('resOpDia').innerHTML = opDiaHTML(EB);
+  renderResInd('');
   // Prioridades de embarque (tarjeta compacta: las naves más urgentes por Stk Máximo)
   if (DET){
     // el resumen muestra solo las URGENTES (Stk Máximo entre hoy y 3 días); las vencidas se ven en Prioridades
