@@ -1148,6 +1148,13 @@ let HIST = lsGet('cruceHist073', {});   // {fechaISO: {centros:{code:nombre}, g:
 // res = cruce con los pendientes de Datos CONGELADO al momento de la carga (0 = revisado y sin embarque pendiente)
 let HIST0782 = lsGet('cruceHist0782', {dias: {}});
 if (!HIST0782 || !HIST0782.dias) HIST0782 = {dias: {}};
+// Despachos por día que vienen de la 078 (respaldo del simulador cuando no hay 0782 de ese día): {dias:{fecha:{ton:{Maule,Valdivia}, tr:{Maule:[ids],Valdivia:[ids]}}}}
+let HIST078 = lsGet('cruceHist078', {dias: {}});
+if (!HIST078 || !HIST078.dias) HIST078 = {dias: {}};
+let H078_TOCADOS = new Set();
+// UT demandadas (OT del programa de transporte OT-GDE sin anuladas/rechazadas/suspendidas) por día y planta: {fecha:{Maule:n,Valdivia:n}}
+let HISTOT = lsGet('cruceHistOT', {});
+if (!HISTOT || typeof HISTOT !== 'object') HISTOT = {};
 let SIM = Object.assign({centro:'', iniOv:{}, dias:{}}, lsGet('cruceSim', {}));  // dias: {centro: {fechaISO: {ut, prod}}}
 let CFG = Object.assign({tPlan:28, tDesp:27}, lsGet('cruceCfg', {}));
 let PLAN = lsGet('crucePlan3', {progO:{Maule:{},Valdivia:{}}, man:{Maule:{},Valdivia:{}}});
@@ -1465,7 +1472,28 @@ function ingest078(aoa, fname, nuevo){
   if (!SAP.despPl) SAP.despPl = {};
   if (!SAP.trPl) SAP.trPl = {};
   delete SAP.desp; delete SAP.tps;
-  parseDespachos(aoa).forEach(r => {
+  const filas078 = parseDespachos(aoa);
+  // despachos por día (para el simulador): cada día de esta 078 reemplaza ese día; si la tanda trae varios archivos del mismo día se suman
+  if (nuevo) H078_TOCADOS = new Set();
+  const porDia = {};
+  filas078.forEach(r => {
+    const o = porDia[r.f] || (porDia[r.f] = {ton: {}, tr: {}});
+    o.ton[r.pl] = r3((o.ton[r.pl] || 0) + r.t);
+    if (r.u){ const a = o.tr[r.pl] || (o.tr[r.pl] = []); if (!a.includes(r.u)) a.push(r.u); }
+  });
+  Object.keys(porDia).forEach(f => {
+    const nv = porDia[f];
+    if (H078_TOCADOS.has(f) && HIST078.dias[f]){
+      const ant = HIST078.dias[f];
+      ['Maule', 'Valdivia'].forEach(pl => {
+        if (nv.ton[pl] !== undefined) ant.ton[pl] = r3((ant.ton[pl] || 0) + nv.ton[pl]);
+        (nv.tr[pl] || []).forEach(u => { const a = ant.tr[pl] || (ant.tr[pl] = []); if (!a.includes(u)) a.push(u); });
+      });
+    } else HIST078.dias[f] = nv;
+    H078_TOCADOS.add(f);
+  });
+  lsSet('cruceHist078', HIST078);
+  filas078.forEach(r => {
     const pp = SAP.despPl[r.pl] || (SAP.despPl[r.pl] = {});
     const c = pp[r.cons] || (pp[r.cons] = {});
     const v = c[r.ped] || (c[r.ped] = [0, 0, 0]);
@@ -1500,18 +1528,22 @@ function ingestTransporte(aoa, fname){
   const ix = {};
   heads.forEach((h, i) => { if (!(h in ix)) ix[h] = i; });
   const ciOri = ix['nombre_origen'], ciZona = ix['zona'], ciCod = ix['codigo_sap_destino'],
-        ciDes = ix['nombre_destino'], ciEst = ix['estado_ot'], ciFec = ix['fecha_ot'],
+        ciDes = ix['nombre_destino'], ciEst = ix['estado_ot'], ciEstId = ix['estado_ot_id'], ciFec = ix['fecha_ot'],
         ciLleg = ix['fh_lle_des_prog'] !== undefined ? ix['fh_lle_des_prog'] : -1;
   const byPl = {};
   const lleg = [];
   let anuladas = 0, otrasZonas = 0, otrosOrig = 0, tomadas = 0, fecha = '';
+  const excl = {};
   for (let r = 1; r < aoa.length; r++){
     const a = aoa[r]; if (!a) continue;
     const ori = String(a[ciOri] || '').trim().toUpperCase().replace(/\s+/g, ' ');
     const pl = ori === 'CA MAULE PT' ? 'Maule' : (ori === 'CA VALDIVIA PT' ? 'Valdivia' : '');
     if (!pl){ otrosOrig++; continue; }
     if (String(a[ciZona] || '').trim().toUpperCase() !== 'ZONA 1'){ otrasZonas++; continue; }
-    if (/ANULA/i.test(String(a[ciEst] || ''))){ anuladas++; continue; }
+    // Estado de la OT (columna ESTADO_OT_ID y, si existe, ESTADO_OT): anuladas, rechazadas y suspendidas NO se consideran
+    const estTxt = String(ciEstId !== undefined ? (a[ciEstId] == null ? '' : a[ciEstId]) : '') + ' ' + String(ciEst !== undefined ? (a[ciEst] == null ? '' : a[ciEst]) : '');
+    const mEst = norm(estTxt).match(/anula|rechaz|suspend/);
+    if (mEst){ anuladas++; excl[mEst[0]] = (excl[mEst[0]] || 0) + 1; continue; }
     tomadas++;
     if (!fecha) fecha = dstr(a[ciFec]);
     const dk = destKeyTrans(a[ciCod], a[ciDes]);
@@ -1530,7 +1562,10 @@ function ingestTransporte(aoa, fname){
   }
   const m = fname.match(/(\d{2})-(\d{2})-(\d{4})/);
   TRANS = {file: fname, fecha: m ? (m[3] + '-' + m[2] + '-' + m[1]) : (fecha || dateToISO(new Date())),
-           byPl, tomadas, anuladas, otrasZonas, otrosOrig, lleg};
+           byPl, tomadas, anuladas, excl, otrasZonas, otrosOrig, lleg};
+  // UT demandadas del día por planta (para el simulador); subir el programa del mismo día lo reemplaza
+  HISTOT[TRANS.fecha] = {Maule: Object.values(byPl.Maule || {}).reduce((s, v) => s + v.ut, 0), Valdivia: Object.values(byPl.Valdivia || {}).reduce((s, v) => s + v.ut, 0)};
+  lsSet('cruceHistOT', HISTOT);
 }
 
 function ingest073(aoa, fname){
@@ -4483,6 +4518,9 @@ function real0782(centro, f){
   if (!pl) return null;
   const sumaPl = src => { let t = 0; Object.values(src || {}).forEach(c => Object.values(c).forEach(v => { t += v[0] + v[1] + v[2]; })); return r3(t); };
   if (d && d.tr) return {ut: (d.tr[pl] || []).length, t: (d.ton && d.ton[pl]) || 0};
+  // 078 de ese día (guardada por día al subirla): transportes distintos y toneladas netas de la planta
+  const h8 = HIST078.dias[f];
+  if (h8 && (h8.ton[pl] !== undefined)) return {ut: (h8.tr[pl] || []).length, t: r3(h8.ton[pl] || 0), fuente078: true};
   // día guardado con una versión anterior (sin transportes): toneladas de la planta y UT estimadas con t/UT hasta que se vuelva a subir ese día
   if (d && d.pp){ const t = sumaPl(d.pp[pl]); return {ut: Math.round(t / CFG.tDesp * 10) / 10, t, est: true}; }
   // día de la 078 cargada (aún sin 0782 de ese día): se cuenta igual para que el simulador no quede en cero
@@ -4523,10 +4561,15 @@ function simFilas(c, desdeISO, hastaISO){
       const g0 = HIST[f] && HIST[f].g && HIST[f].g[c], g1 = HIST[dateToISO(sig)] && HIST[dateToISO(sig)].g && HIST[dateToISO(sig)].g[c];
       if (g0 && g1 && (utMan || real)){ prod = Math.max(0, r3(g1.total - g0.total + desp)); prodSrc = 'calc'; }   // producción negativa = 0
     }
+    // UT demandada (OT del programa de transporte OT-GDE del día; se puede escribir a mano) y % de cumplimiento = UT despachadas / UT demandadas
+    const plN = c === '1801' ? 'Maule' : (c === '1802' ? 'Valdivia' : '');
+    const demMan = dd.dem !== undefined;
+    const dem = demMan ? numv(dd.dem) : (plN && HISTOT[f] && HISTOT[f][plN] !== undefined ? HISTOT[f][plN] : null);
+    const pct = dem > 0 ? ut / dem * 100 : null;
     const varn = desp - prod;
     const finV = stock - varn;
     const stku = dd.stku !== undefined ? numv(dd.stku) : stockUDef;
-    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, prodSrc, ut, utMan, utReal: !utMan && !!real,
+    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, prodSrc, ut, utMan, utReal: !utMan && !!real, dem, demMan, pct, real: real || null,
       desp, varn, fin: finV, stockU: stku, stkuMan: dd.stku !== undefined, totFin: finV + stku, pasado: d < hoy, esHoy: d.getTime() === hoy.getTime()});
     stock = finV;
   }
@@ -4556,7 +4599,7 @@ function renderSim(){
     `<button class="btn" onclick="editarFeriados()" title="Feriados de Chile que usa el Stk Máximo y el calendario">📅 Feriados</button>` +
     `<button class="btn" onclick="if(confirm('¿Borrar UT, producción y ajustes del simulador de este centro?')){ delete SIM.dias[SIM.centro]; delete SIM.iniOv[SIM.centro]; if(SIM.prodDef) delete SIM.prodDef[SIM.centro]; if(SIM.stockU) delete SIM.stockU[SIM.centro]; lsSet('cruceSim', SIM); renderSim(); }">Limpiar simulador</button>`;
   const DIAS_NOM = ['dom','lun','mar','mié','jue','vie','sáb'];
-  let h = '<table style="min-width:920px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num">UT</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
+  let h = '<table style="min-width:920px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num">UT</th><th class="num" title="UT del programa de transporte OT-GDE del día (sin anuladas, rechazadas ni suspendidas); puedes escribirla a mano">UT demandada</th><th class="num" title="UT despachadas / UT demandadas">% cumplimiento</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
   simFilas(SIM.centro).forEach(x => {
     const dnom = DIAS_NOM[isoToDate(x.f).getDay()];
     const rojo = x.ut === 0;
@@ -4565,12 +4608,26 @@ function renderSim(){
       `<td class="num">${x.anclado ? `<span class="pill ok" title="Stock real del 073 subido este día">073</span> <b>${nf0.format(x.ini)}</b>` : nf0.format(x.ini)}</td>` +
       `<td class="num"><input class="cell" type="number" step="1" ${x.prodSrc === 'calc' ? 'style="background:#e8f6ec" title="Calculada: stock 073 del día siguiente − stock del día + despacho (escribe un valor para reemplazarla)"' : ''} value="${x.prodMan ? x.prod : (x.prodSrc === 'calc' ? Math.round(x.prod) : '')}" placeholder="${prodDef ? nf0.format(prodDef) : '0'}" onchange="simDia('${x.f}','prod',this.value)"></td>` +
       `<td class="num"><input class="cell" style="width:60px${x.utReal ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.utMan || x.utReal ? x.ut : ''}" ${x.utReal ? 'title="Real de la 0782: transportes de salida distintos (ton netas > 0)"' : ''} onchange="simDia('${x.f}','ut',this.value)"></td>` +
+      `<td class="num"><input class="cell" style="width:60px${x.dem !== null && !x.demMan ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.dem !== null ? x.dem : ''}" ${x.dem !== null && !x.demMan ? 'title="Del programa de transporte OT-GDE de este día (escribe un valor para reemplazarlo)"' : ''} onchange="simDia('${x.f}','dem',this.value)"></td>` +
+      `<td class="num">${x.pct === null ? '—' : `<b class="${x.pct >= 100 ? '' : (x.pct >= 80 ? '' : 'neg')}" style="${x.pct >= 100 ? 'color:#1e8e4e' : ''}">${nf0.format(x.pct)}%</b>`}</td>` +
       `<td class="num">${nf0.format(x.desp)}</td><td class="num">${nf0.format(x.varn)}</td>` +
       `<td class="num"><b class="${x.fin < 0 ? 'neg' : ''}">${nf0.format(x.fin)}</b></td>` +
       `<td class="num"><input class="cell" style="width:70px" type="number" step="1" min="0" value="${x.stkuMan ? x.stockU : ''}" placeholder="${stockU ? nf0.format(stockU) : '0'}" onchange="simDia('${x.f}','stku',this.value)" title="Stock U de este día (vacío = usar el valor general)"></td>` +
       `<td class="num"><b>${nf0.format(x.totFin)}</b></td></tr>`;
   });
   h += '</tbody></table>';
+  // Aviso de datos que faltan para que el simulador cuente despachos y producción solo (días pasados del mes)
+  const filasSim = simFilas(SIM.centro), sinDesp = [], sinProd = [];
+  filasSim.forEach(x => {
+    if (!x.pasado || x.utMan || x.real) return;
+    if (isoToDate(x.f).getDay() === 0 || esFeriado(x.f)) return;
+    sinDesp.push(fdate(x.f));
+  });
+  filasSim.forEach(x => { if (x.pasado && x.prodSrc !== 'calc' && !x.prodMan && x.real && !(HIST[x.f] && HIST[x.f].g && HIST[x.f].g[SIM.centro])) sinProd.push(fdate(x.f)); });
+  const avisos = [];
+  if (sinDesp.length) avisos.push(`Sin despachos (sube la <b>078</b> o la <b>0782</b> de esos días): ${sinDesp.slice(-8).join(', ')}${sinDesp.length > 8 ? ' …' : ''}`);
+  if (sinProd.length) avisos.push(`Producción sin calcular (falta el <b>073</b> del día y/o del día siguiente): ${sinProd.slice(-8).join(', ')}${sinProd.length > 8 ? ' …' : ''}`);
+  if (avisos.length) h = `<div class="note" style="margin:0 0 8px;padding:8px 10px;background:#fff7e0;border:1px solid #f0d88a;border-radius:8px">⚠️ ${avisos.join('<br>⚠️ ')}</div>` + h;
   $('tblSim').innerHTML = h;
   // Historico agrupado por mes (clic en el mes = ver los dias)
   const fechas = Object.keys(HIST).sort().reverse();
@@ -5600,7 +5657,7 @@ function renderTrans(){
     $('tblTrans').innerHTML = '<div class="empty">Sube el Programa de Transporte (hoja OT-GDE) para ver las UT programadas.<br><br><button class="btn" onclick="openUpload()">⬆ Subir archivos</button></div>';
     return;
   }
-  $('transNote').innerHTML = `Archivo <b>${esc(TRANS.file)}</b> · fecha ${fdate(TRANS.fecha)} · solo orígenes CA MAULE PT / CA VALDIVIA PT en <b>ZONA 1</b> · cada OT = 1 UT · ignoradas: ${TRANS.otrasZonas} de otras zonas, ${TRANS.otrosOrig} de otros orígenes${TRANS.anuladas ? ', ' + TRANS.anuladas + ' anuladas' : ''}`;
+  $('transNote').innerHTML = `Archivo <b>${esc(TRANS.file)}</b> · fecha ${fdate(TRANS.fecha)} · solo orígenes CA MAULE PT / CA VALDIVIA PT en <b>ZONA 1</b> · cada OT = 1 UT · ignoradas: ${TRANS.otrasZonas} de otras zonas, ${TRANS.otrosOrig} de otros orígenes${TRANS.anuladas ? ', ' + TRANS.anuladas + ' sin considerar por estado (' + (TRANS.excl ? Object.keys(TRANS.excl).map(k => TRANS.excl[k] + ' ' + ({anula: 'anuladas', rechaz: 'rechazadas', suspend: 'suspendidas'}[k] || k)).join(', ') : 'anuladas') + ')' : ''}`;
   let h = '<table><thead><tr><th>Planta</th><th>Destino</th><th>Centro</th><th class="num">UT programadas</th></tr></thead><tbody>';
   let tot = 0;
   ['Maule','Valdivia'].forEach(pl => {
@@ -6001,8 +6058,8 @@ function buildExport(){
     out['Historico 073'] = hh;
   }
   if (Object.keys(simCentros()).length && SIM.centro){
-    const simA = [['Fecha','Stock W Inicial','Produccion','UT','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const simA = [['Fecha','Stock W Inicial','Produccion','UT','UT demandada','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, x.dem === null ? '' : x.dem, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     out['Simulador'] = simA;
   }
   if (DET || SAP || TRANS){
@@ -6099,7 +6156,7 @@ async function exportExcel(todo){
   saveFile('cruce' + suf + '_' + (DET ? DET.corte : dateToISO(new Date())) + '.xlsx', buf);
 }
 // Respaldo / restauracion de todos los datos del panel (para verlos en otra PC)
-const LS_KEYS = ['cruceData3','cruceHist073','cruceHist0782','cruceSim','cruceFeriados','cruceHabilitados','crucePlan3','cruceChecks','cruceCfg','cruceUser'];
+const LS_KEYS = ['cruceData3','cruceHist073','cruceHist0782','cruceHist078','cruceHistOT','cruceSim','cruceFeriados','cruceHabilitados','crucePlan3','cruceChecks','cruceCfg','cruceUser'];
 function exportDatos(){
   const out = {panel: 'cruce-carga', fecha: dateToISO(new Date())};
   LS_KEYS.forEach(k => { try { const v = localStorage.getItem(k); if (v) out[k] = JSON.parse(v); } catch(e){} });
@@ -6206,8 +6263,8 @@ function exportPDF(){
     const centros = simCentros();
     if (!Object.keys(centros).length) return toast('Sube el 073 primero');
     const c = SIM.centro;
-    const aoa = [['Fecha','Stock W Inicial','Produccion','UT','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const aoa = [['Fecha','Stock W Inicial','Produccion','UT','UT demandada','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, x.dem === null ? '' : x.dem, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     sections = [['Simulador de stock — ' + (centros[c] || c), aoa]];
     const fechas = Object.keys(HIST).sort().reverse();
     if (fechas.length){
