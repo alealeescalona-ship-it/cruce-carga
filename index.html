@@ -4564,7 +4564,7 @@ function simFilas(c, desdeISO, hastaISO){
     // UT demandada (OT del programa de transporte OT-GDE del día; se puede escribir a mano) y % de cumplimiento = UT despachadas / UT demandadas
     const plN = c === '1801' ? 'Maule' : (c === '1802' ? 'Valdivia' : '');
     const demMan = dd.dem !== undefined;
-    const dem = demMan ? numv(dd.dem) : (plN && HISTOT[f] && HISTOT[f][plN] !== undefined ? HISTOT[f][plN] : null);
+    const dem = demMan ? numv(dd.dem) : null;
     const pct = dem > 0 ? ut / dem * 100 : null;
     const varn = desp - prod;
     const finV = stock - varn;
@@ -4599,7 +4599,7 @@ function renderSim(){
     `<button class="btn" onclick="editarFeriados()" title="Feriados de Chile que usa el Stk Máximo y el calendario">📅 Feriados</button>` +
     `<button class="btn" onclick="if(confirm('¿Borrar UT, producción y ajustes del simulador de este centro?')){ delete SIM.dias[SIM.centro]; delete SIM.iniOv[SIM.centro]; if(SIM.prodDef) delete SIM.prodDef[SIM.centro]; if(SIM.stockU) delete SIM.stockU[SIM.centro]; lsSet('cruceSim', SIM); renderSim(); }">Limpiar simulador</button>`;
   const DIAS_NOM = ['dom','lun','mar','mié','jue','vie','sáb'];
-  let h = '<table style="min-width:920px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num">UT</th><th class="num" title="UT del programa de transporte OT-GDE del día (sin anuladas, rechazadas ni suspendidas); puedes escribirla a mano">UT demandada</th><th class="num" title="UT despachadas / UT demandadas">% cumplimiento</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
+  let h = '<table style="min-width:920px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num" title="UT demandadas del día: se escriben a mano">UT demandada</th><th class="num" title="UT despachadas: se llenan con la 0782 (o la 078); puedes modificarlas">UT despachadas</th><th class="num" title="UT despachadas / UT demandadas">% cumplimiento</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
   simFilas(SIM.centro).forEach(x => {
     const dnom = DIAS_NOM[isoToDate(x.f).getDay()];
     const rojo = x.ut === 0;
@@ -4607,8 +4607,8 @@ function renderSim(){
     h += `<tr class="det" ${x.pasado ? 'style="opacity:.75"' : ''}><td class="mono">${fechaCell}</td>` +
       `<td class="num">${x.anclado ? `<span class="pill ok" title="Stock real del 073 subido este día">073</span> <b>${nf0.format(x.ini)}</b>` : nf0.format(x.ini)}</td>` +
       `<td class="num"><input class="cell" type="number" step="1" ${x.prodSrc === 'calc' ? 'style="background:#e8f6ec" title="Calculada: stock 073 del día siguiente − stock del día + despacho (escribe un valor para reemplazarla)"' : ''} value="${x.prodMan ? x.prod : (x.prodSrc === 'calc' ? Math.round(x.prod) : '')}" placeholder="${prodDef ? nf0.format(prodDef) : '0'}" onchange="simDia('${x.f}','prod',this.value)"></td>` +
-      `<td class="num"><input class="cell" style="width:60px${x.utReal ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.utMan || x.utReal ? x.ut : ''}" ${x.utReal ? 'title="Real de la 0782: transportes de salida distintos (ton netas > 0)"' : ''} onchange="simDia('${x.f}','ut',this.value)"></td>` +
-      `<td class="num"><input class="cell" style="width:60px${x.dem !== null && !x.demMan ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.dem !== null ? x.dem : ''}" ${x.dem !== null && !x.demMan ? 'title="Del programa de transporte OT-GDE de este día (escribe un valor para reemplazarlo)"' : ''} onchange="simDia('${x.f}','dem',this.value)"></td>` +
+      `<td class="num"><input class="cell" style="width:60px" type="number" step="1" min="0" value="${x.demMan ? x.dem : ''}" title="UT demandadas del día: se escriben a mano" onchange="simDia('${x.f}','dem',this.value)"></td>` +
+      `<td class="num"><input class="cell" style="width:60px${x.utReal ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.utMan || x.utReal ? x.ut : ''}" title="${x.utReal ? 'UT despachadas reales (0782 o 078): transportes de salida distintos con ton netas > 0. Escribe un valor para reemplazarlas' : 'UT despachadas: se llenan solas con la 0782; puedes escribirlas a mano'}" onchange="simDia('${x.f}','ut',this.value)"></td>` +
       `<td class="num">${x.pct === null ? '—' : `<b class="${x.pct >= 100 ? '' : (x.pct >= 80 ? '' : 'neg')}" style="${x.pct >= 100 ? 'color:#1e8e4e' : ''}">${nf0.format(x.pct)}%</b>`}</td>` +
       `<td class="num">${nf0.format(x.desp)}</td><td class="num">${nf0.format(x.varn)}</td>` +
       `<td class="num"><b class="${x.fin < 0 ? 'neg' : ''}">${nf0.format(x.fin)}</b></td>` +
@@ -6058,8 +6058,8 @@ function buildExport(){
     out['Historico 073'] = hh;
   }
   if (Object.keys(simCentros()).length && SIM.centro){
-    const simA = [['Fecha','Stock W Inicial','Produccion','UT','UT demandada','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, x.dem === null ? '' : x.dem, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const simA = [['Fecha','Stock W Inicial','Produccion','UT demandada','UT despachadas','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.dem === null ? '' : x.dem, x.ut, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     out['Simulador'] = simA;
   }
   if (DET || SAP || TRANS){
@@ -6263,8 +6263,8 @@ function exportPDF(){
     const centros = simCentros();
     if (!Object.keys(centros).length) return toast('Sube el 073 primero');
     const c = SIM.centro;
-    const aoa = [['Fecha','Stock W Inicial','Produccion','UT','UT demandada','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.ut, x.dem === null ? '' : x.dem, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const aoa = [['Fecha','Stock W Inicial','Produccion','UT demandada','UT despachadas','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.dem === null ? '' : x.dem, x.ut, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     sections = [['Simulador de stock — ' + (centros[c] || c), aoa]];
     const fechas = Object.keys(HIST).sort().reverse();
     if (fechas.length){
