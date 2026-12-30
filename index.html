@@ -4416,7 +4416,7 @@ function dibujaSimImg(cv, rows, nombre){
   // calendario: semanas lunes a domingo
   const primerCol = (isoToDate(rows[0].f).getDay() + 6) % 7;
   const nSem = Math.ceil((primerCol + rows.length) / 7);
-  const cw = (W - 2 * M) / 7, ch = 150;
+  const cw = (W - 2 * M) / 7, ch = 194;
   const yCal = 400, H = yCal + 34 + nSem * ch + 40;
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
@@ -4477,7 +4477,7 @@ function dibujaSimImg(cv, rows, nombre){
     g.strokeStyle = r ? '#c0392b' : '#cfd8e3'; g.lineWidth = 1; g.strokeRect(px + 3.5, py + 3.5, cw - 7, ch - 7);
     g.textAlign = 'left'; g.fillStyle = r ? '#c0392b' : '#12304f'; font(15, true);
     g.fillText(isoToDate(x.f).getDate() + ' ' + mes[isoToDate(x.f).getMonth()] + (esFeriado(x.f) ? ' · feriado' : ''), px + 12, py + 24);
-    const linea = [['UT', nF(x.ut)], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ["W fin", nF(x.fin) + " t"], ["W+U fin", nF(x.totFin) + " t"]];
+    const linea = [['UT demandada', x.dem === null ? '—' : nF(x.dem)], ['UT despachadas', nF(x.ut)], ['% cumplimiento', x.pct === null ? '—' : nF(x.pct) + '%'], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ["W fin", nF(x.fin) + " t"], ["W+U fin", nF(x.totFin) + " t"]];
     linea.forEach((l, j) => {
       const yy = py + 46 + j * 20;
       g.textAlign = 'left'; g.fillStyle = '#5b6b7d'; font(12); g.fillText(l[0], px + 12, yy);
@@ -4517,10 +4517,13 @@ function real0782(centro, f){
   const d = HIST0782.dias[f], pl = centro === '1801' ? 'Maule' : (centro === '1802' ? 'Valdivia' : '');
   if (!pl) return null;
   const sumaPl = src => { let t = 0; Object.values(src || {}).forEach(c => Object.values(c).forEach(v => { t += v[0] + v[1] + v[2]; })); return r3(t); };
+  // 078 de ese día (guardada por día al subirla; misma lógica de la 0782: CMv 641/601 suman, 642/602 restan, UT = transportes distintos con ton netas > 0).
+  // El día de hoy (y los futuros) toma la 078 aunque exista una 0782 vieja de ese día; los días pasados prefieren la 0782 consolidada.
+  const h8 = HIST078.dias[f], esHoyOMas = f >= dateToISO(new Date());
+  const de078 = () => ({ut: (h8.tr[pl] || []).length, t: r3(h8.ton[pl] || 0), fuente078: true});
+  if (h8 && h8.ton[pl] !== undefined && esHoyOMas) return de078();
   if (d && d.tr) return {ut: (d.tr[pl] || []).length, t: (d.ton && d.ton[pl]) || 0};
-  // 078 de ese día (guardada por día al subirla): transportes distintos y toneladas netas de la planta
-  const h8 = HIST078.dias[f];
-  if (h8 && (h8.ton[pl] !== undefined)) return {ut: (h8.tr[pl] || []).length, t: r3(h8.ton[pl] || 0), fuente078: true};
+  if (h8 && h8.ton[pl] !== undefined) return de078();
   // día guardado con una versión anterior (sin transportes): toneladas de la planta y UT estimadas con t/UT hasta que se vuelva a subir ese día
   if (d && d.pp){ const t = sumaPl(d.pp[pl]); return {ut: Math.round(t / CFG.tDesp * 10) / 10, t, est: true}; }
   // día de la 078 cargada (aún sin 0782 de ese día): se cuenta igual para que el simulador no quede en cero
@@ -4627,7 +4630,13 @@ function renderSim(){
   const avisos = [];
   if (sinDesp.length) avisos.push(`Sin despachos (sube la <b>078</b> o la <b>0782</b> de esos días): ${sinDesp.slice(-8).join(', ')}${sinDesp.length > 8 ? ' …' : ''}`);
   if (sinProd.length) avisos.push(`Producción sin calcular (falta el <b>073</b> del día y/o del día siguiente): ${sinProd.slice(-8).join(', ')}${sinProd.length > 8 ? ' …' : ''}`);
-  if (avisos.length) h = `<div class="note" style="margin:0 0 8px;padding:8px 10px;background:#fff7e0;border:1px solid #f0d88a;border-radius:8px">⚠️ ${avisos.join('<br>⚠️ ')}</div>` + h;
+  const hoyIso = dateToISO(new Date());
+  if (SAP && !HIST078.dias[hoyIso]){
+    const fechas78 = Object.keys(HIST078.dias).sort();
+    const ult = fechas78.length ? fechas78[fechas78.length - 1] : (SAP.fmax != null ? serialToISO(SAP.fmax) : '');
+    avisos.push(ult ? `La 078 cargada trae despachos hasta el <b>${fdate(ult)}</b> (Fe.contab.): el despacho de hoy aparece cuando subas la 078 de hoy.` : 'La 078 cargada no trae fechas de contabilización legibles: sube la 078 de nuevo.');
+  }
+  if (avisos.length) h =`<div class="note" style="margin:0 0 8px;padding:8px 10px;background:#fff7e0;border:1px solid #f0d88a;border-radius:8px">⚠️ ${avisos.join('<br>⚠️ ')}</div>` + h;
   $('tblSim').innerHTML = h;
   // Historico agrupado por mes (clic en el mes = ver los dias)
   const fechas = Object.keys(HIST).sort().reverse();
