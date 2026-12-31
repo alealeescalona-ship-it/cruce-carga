@@ -2364,8 +2364,14 @@ function setPlanSrc(s){
   try { localStorage.setItem('crucePlanSrc', s); } catch(e){}
   renderPlan();
 }
+// 1811 = Puerto Columbo SAI: cualquier variante del nombre en Datos se junta en una sola fila
+function unirColumboSai(m){
+  Object.keys(m).forEach(k => { const n = norm(k); if (k !== 'PTO COLUMBO SAI' && n.includes('columbo') && n.includes('sai')){ m['PTO COLUMBO SAI'] = (m['PTO COLUMBO SAI'] || 0) + m[k]; delete m[k]; } });
+}
 function planAggs(pl){
-  return PLAN_SRC === '073' && STK && STK.rows ? agg073(pl) : planAggsDatos(pl);
+  const A = PLAN_SRC === '073' && STK && STK.rows ? agg073(pl) : planAggsDatos(pl);
+  [A.porG, A.gest].forEach(m => unirColumboSai(m));
+  return A;
 }
 // Carga desde el 073: por gestionar = No gestionada 073 (marítimo, sin embarque en 073/Datos/050, sin HSM, SEMI ni pedidos en P09)
 // y gestionado = stock 002 marítimo con embarque vigente; sin pedidos de más de 2 meses (mes del n° de pedido OE0MMA).
@@ -4688,7 +4694,7 @@ function copyCorreo(src){
   else if (!DET) return toast('Sube el detalle primero');
   const {porG, gest, sel, fLbl, fuente} = correoCarga(src);
   const P = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','D&C VALPARAÍSO']];
-  const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP']];
+  const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP'], ['PTO COLUMBO SAI','PTO COLUMBO SAI']];
   const nfe = n => nf0.format(Math.round(n));
   const td = 'border:1px solid #000;padding:3px 10px;';
   const th = td + 'background:#c9c9c9;font-weight:bold;text-align:center;';
@@ -5191,7 +5197,7 @@ function aggPed(rows){
 // ================== NO GESTIONADA 073: stock 002 marítimo sin embarque (sin nacional, internacional, HSM ni SEMI redirigido) ==================
 // Consolidador para el 073 con la lógica de Datos: pedido en Datos → mismo cliente en Datos → país (aprendido de pedidos que calzan)
 // Centro Destino del 050 con el nombre de consolidador que usa la hoja Datos
-const CONS050_DATOS = {'1890': 'D&C SAI', '1893': 'D&C VALPARAÍSO', '1826': 'PUERTO CORONEL'};
+const CONS050_DATOS = {'1811': 'PTO COLUMBO SAI', '1890': 'D&C SAI', '1893': 'D&C VALPARAÍSO', '1826': 'PUERTO CORONEL'};
 function consIdx073(){
   const byPed = {}, byPed050 = {}, byCli = {}, byPais = {};
   const suma = (m, k, c) => { if (!k || !c) return; const o = m[k] || (m[k] = {}); o[c] = (o[c] || 0) + 1; };
@@ -5718,7 +5724,7 @@ function renderPlan(){
         ` También alimenta el <b>Remanente consolidador</b> del programa de abajo.`;
     }
     const P = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','D&C VALPARAÍSO']];
-    const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP']];
+    const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP'], ['PTO COLUMBO SAI','PTO COLUMBO SAI']];
     let h = '<table><thead><tr><th>Status</th><th>Consolidador</th><th class="num">Peso (t)</th><th class="num">UT</th></tr></thead><tbody>';
     let tp = 0, tg = 0;
     P.forEach(([lbl, key]) => { const t = porG[key] || 0; tp += t;
@@ -5934,7 +5940,7 @@ function transAoa(){
 function consAoa(pl){
   const {porG, gest} = planAggs(pl);
   const P = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','D&C VALPARAÍSO']];
-  const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP']];
+  const G = [['PUERTO CORONEL','PUERTO CORONEL'], ['DYC SAI','D&C SAI'], ['PC VALP','PTO COLUMBO VAP'], ['PTO COLUMBO SAI','PTO COLUMBO SAI']];
   const aoa = [['Status','Consolidador','Peso t','UT']];
   let tp = 0, tg = 0;
   P.forEach(([lbl, key]) => { const t = porG[key] || 0; tp += t; aoa.push(['Por gestionar', lbl, r3(t), r3(t / CFG.tPlan)]); });
