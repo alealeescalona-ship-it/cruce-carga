@@ -4416,7 +4416,7 @@ function dibujaSimImg(cv, rows, nombre){
   // calendario: semanas lunes a domingo
   const primerCol = (isoToDate(rows[0].f).getDay() + 6) % 7;
   const nSem = Math.ceil((primerCol + rows.length) / 7);
-  const cw = (W - 2 * M) / 7, ch = 214;
+  const cw = (W - 2 * M) / 7, ch = 234;
   const yCal = 400, H = yCal + 34 + nSem * ch + 40;
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
@@ -4477,7 +4477,7 @@ function dibujaSimImg(cv, rows, nombre){
     g.strokeStyle = r ? '#c0392b' : '#cfd8e3'; g.lineWidth = 1; g.strokeRect(px + 3.5, py + 3.5, cw - 7, ch - 7);
     g.textAlign = 'left'; g.fillStyle = r ? '#c0392b' : '#12304f'; font(15, true);
     g.fillText(isoToDate(x.f).getDate() + ' ' + mes[isoToDate(x.f).getMonth()] + (esFeriado(x.f) ? ' · feriado' : ''), px + 12, py + 24);
-    const linea = [['Matriz planta', x.mat === null ? '—' : nF(x.mat)], ['UT demandada', x.dem === null ? '—' : nF(x.dem)], ['UT despachadas', nF(x.ut)], ['% cumplimiento', x.pct === null ? '—' : nF(x.pct) + '%'], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ["W fin", nF(x.fin) + " t"], ["W+U fin", nF(x.totFin) + " t"]];
+    const linea = [['Matriz planta', x.mat === null ? '—' : nF(x.mat)], ['UT demandada', x.dem === null ? '—' : nF(x.dem)], ['UT despachadas', nF(x.ut)], ['% cumpl. transporte', x.pctT === null ? '—' : nF(x.pctT) + '%'], ['% cumpl. matriz', x.pct === null ? '—' : nF(x.pct) + '%'], ['Prod', nF(x.prod) + ' t'], ['Desp', nF(x.desp) + ' t'], ["W fin", nF(x.fin) + " t"], ["W+U fin", nF(x.totFin) + " t"]];
     linea.forEach((l, j) => {
       const yy = py + 46 + j * 20;
       g.textAlign = 'left'; g.fillStyle = '#5b6b7d'; font(12); g.fillText(l[0], px + 12, yy);
@@ -4571,10 +4571,11 @@ function simFilas(c, desdeISO, hastaISO){
     const matMan = dd.mat !== undefined;
     const mat = matMan ? numv(dd.mat) : null;
     const pct = (mat > 0 && dem !== null) ? dem / mat * 100 : null;
+    const pctT = dem > 0 ? ut / dem * 100 : null;
     const varn = desp - prod;
     const finV = stock - varn;
     const stku = dd.stku !== undefined ? numv(dd.stku) : stockUDef;
-    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, prodSrc, ut, utMan, utReal: !utMan && !!real, mat, matMan, dem, demMan, pct, real: real || null,
+    filas.push({f, ini: stock, anclado, prod, prodMan: dd.prod !== undefined, prodSrc, ut, utMan, utReal: !utMan && !!real, mat, matMan, dem, demMan, pct, pctT, real: real || null,
       desp, varn, fin: finV, stockU: stku, stkuMan: dd.stku !== undefined, totFin: finV + stku, pasado: d < hoy, esHoy: d.getTime() === hoy.getTime()});
     stock = finV;
   }
@@ -4604,7 +4605,7 @@ function renderSim(){
     `<button class="btn" onclick="editarFeriados()" title="Feriados de Chile que usa el Stk Máximo y el calendario">📅 Feriados</button>` +
     `<button class="btn" onclick="if(confirm('¿Borrar UT, producción y ajustes del simulador de este centro?')){ delete SIM.dias[SIM.centro]; delete SIM.iniOv[SIM.centro]; if(SIM.prodDef) delete SIM.prodDef[SIM.centro]; if(SIM.stockU) delete SIM.stockU[SIM.centro]; lsSet('cruceSim', SIM); renderSim(); }">Limpiar simulador</button>`;
   const DIAS_NOM = ['dom','lun','mar','mié','jue','vie','sáb'];
-  let h = '<table style="min-width:1000px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num" title="Matriz planta del día: se escribe a mano">Matriz planta</th><th class="num" title="UT demandadas del día: se escriben a mano">UT demandada</th><th class="num" title="UT despachadas: se llenan con la 0782 (o la 078); puedes modificarlas">UT despachadas</th><th class="num" title="UT demandadas / Matriz planta">% cumplimiento</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
+  let h = '<table style="min-width:1000px"><thead><tr><th>Fecha</th><th class="num">Stock W Inicial</th><th class="num">Producción</th><th class="num" title="Matriz planta del día: se escribe a mano">Matriz planta</th><th class="num" title="UT demandadas del día: se escriben a mano">UT demandada</th><th class="num" title="UT despachadas: se llenan con la 0782 (o la 078); puedes modificarlas">UT despachadas</th><th class="num" title="UT despachadas / UT demandadas">% cumpl. transporte</th><th class="num" title="UT demandadas / Matriz planta">% cumpl. matriz</th><th class="num">Despacho (ton)</th><th class="num">Variación (ton)</th><th class="num">Stock W Final</th><th class="num">Stock U</th><th class="num">Stock Total Final</th></tr></thead><tbody>';
   simFilas(SIM.centro).forEach(x => {
     const dnom = DIAS_NOM[isoToDate(x.f).getDay()];
     const rojo = x.ut === 0;
@@ -4615,6 +4616,7 @@ function renderSim(){
       `<td class="num"><input class="cell" style="width:60px" type="number" step="1" min="0" value="${x.matMan ? x.mat : ''}" title="Matriz planta del día: se escribe a mano" onchange="simDia('${x.f}','mat',this.value)"></td>` +
       `<td class="num"><input class="cell" style="width:60px" type="number" step="1" min="0" value="${x.demMan ? x.dem : ''}" title="UT demandadas del día: se escriben a mano" onchange="simDia('${x.f}','dem',this.value)"></td>` +
       `<td class="num"><input class="cell" style="width:60px${x.utReal ? ';background:#e8f6ec' : ''}" type="number" step="1" min="0" value="${x.utMan || x.utReal ? x.ut : ''}" title="${x.utReal ? 'UT despachadas reales (0782 o 078): transportes de salida distintos con ton netas > 0. Escribe un valor para reemplazarlas' : 'UT despachadas: se llenan solas con la 0782; puedes escribirlas a mano'}" onchange="simDia('${x.f}','ut',this.value)"></td>` +
+      `<td class="num">${x.pctT === null ? '—' : `<b class="${x.pctT >= 100 ? '' : (x.pctT >= 80 ? '' : 'neg')}" style="${x.pctT >= 100 ? 'color:#1e8e4e' : ''}">${nf0.format(x.pctT)}%</b>`}</td>` +
       `<td class="num">${x.pct === null ? '—' : `<b class="${x.pct >= 100 ? '' : (x.pct >= 80 ? '' : 'neg')}" style="${x.pct >= 100 ? 'color:#1e8e4e' : ''}">${nf0.format(x.pct)}%</b>`}</td>` +
       `<td class="num">${nf0.format(x.desp)}</td><td class="num">${nf0.format(x.varn)}</td>` +
       `<td class="num"><b class="${x.fin < 0 ? 'neg' : ''}">${nf0.format(x.fin)}</b></td>` +
@@ -6070,8 +6072,8 @@ function buildExport(){
     out['Historico 073'] = hh;
   }
   if (Object.keys(simCentros()).length && SIM.centro){
-    const simA = [['Fecha','Stock W Inicial','Produccion','Matriz planta','UT demandada','UT despachadas','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.mat === null ? '' : x.mat, x.dem === null ? '' : x.dem, x.ut, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const simA = [['Fecha','Stock W Inicial','Produccion','Matriz planta','UT demandada','UT despachadas','% cumpl. transporte','% cumpl. matriz','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(SIM.centro).forEach(x => simA.push([x.f, Math.round(x.ini), Math.round(x.prod), x.mat === null ? '' : x.mat, x.dem === null ? '' : x.dem, x.ut, x.pctT === null ? '' : Math.round(x.pctT), x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     out['Simulador'] = simA;
   }
   if (DET || SAP || TRANS){
@@ -6275,8 +6277,8 @@ function exportPDF(){
     const centros = simCentros();
     if (!Object.keys(centros).length) return toast('Sube el 073 primero');
     const c = SIM.centro;
-    const aoa = [['Fecha','Stock W Inicial','Produccion','Matriz planta','UT demandada','UT despachadas','% cumplimiento','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
-    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.mat === null ? '' : x.mat, x.dem === null ? '' : x.dem, x.ut, x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
+    const aoa = [['Fecha','Stock W Inicial','Produccion','Matriz planta','UT demandada','UT despachadas','% cumpl. transporte','% cumpl. matriz','Despacho (ton)','Variacion (ton)','Stock W Final','Stock U','Stock Total Final']];
+    simFilas(c).forEach(x => aoa.push([x.f, Math.round(x.ini), Math.round(x.prod), x.mat === null ? '' : x.mat, x.dem === null ? '' : x.dem, x.ut, x.pctT === null ? '' : Math.round(x.pctT), x.pct === null ? '' : Math.round(x.pct), Math.round(x.desp), Math.round(x.varn), Math.round(x.fin), Math.round(x.stockU), Math.round(x.totFin)]));
     sections = [['Simulador de stock — ' + (centros[c] || c), aoa]];
     const fechas = Object.keys(HIST).sort().reverse();
     if (fechas.length){
